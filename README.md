@@ -1,15 +1,15 @@
-# WinUtil All-Users Optimizer
+# AutoDebloaterUI
 
 > 🇬🇧 **English** | 🇷🇺 [Русский](README.ru.md)
 
 A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, and disk cleanup utility featuring a modern dark WPF GUI — built as a convenient wrapper around **Chris Titus Tech's WinUtil** for IT administrators and power users.
 
-![WinUtil All-Users Optimizer Screenshot](screenshot.png)
+![AutoDebloaterUI Screenshot](screenshot.png)
 
 ## ✨ Key Features
 
 * **Single Transparent File:** Delivered as an open `.bat` file with embedded PowerShell/WPF code — no unsigned `.exe` binaries, no external dependencies, easy to inspect in any text editor.
-* **Standalone Execution:** Automatically copies itself to `C:\ProgramData\WinUtilRunner` and cleans up after exit. Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
+* **Standalone Execution:** Automatically copies itself to `C:\ProgramData\AutoDebloaterUI` and cleans up after exit. Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
 * **Multi-Profile Support:** Applies registry tweaks and cleans temporary files across **all user profiles** in `C:\Users`, including the `Default` profile template for future accounts.
 * **Safe Defaults & Quick Presets:** Manual start only with built-in **Recommended**, **Full (IT)**, and **Cleanup Only** presets, plus hover tooltips (`?`) explaining every option.
 * **Safety First:** Optional Windows System Restore Point creation before making changes, internet check before launching WinUtil, and safe browser cleanup that preserves passwords, bookmarks, cookies, and extensions.
@@ -20,14 +20,14 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, an
 
 ## 🚀 Usage
 
-1. Download `Launch-WinUtil-AllUsers.bat` (and optionally place your WinUtil `config.json` in the same folder for fully automated WinUtil runs).
-2. Double-click `Launch-WinUtil-AllUsers.bat` and accept the Administrator (UAC) prompt.
+1. Download `AutoDebloaterUI.bat` (and optionally place your WinUtil `config.json` in the same folder for fully automated WinUtil runs).
+2. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
 3. Choose a preset or customize individual checkboxes (hover over `?` for details).
 4. Click **Start**.
 
 ### SmartScreen / Downloaded File Notice
 Because the script is downloaded from the internet, Windows Defender SmartScreen may show a warning on first launch:
-* **Option 1:** Right-click `Launch-WinUtil-AllUsers.bat` → **Properties** → check **Unblock** → **OK**.
+* **Option 1:** Right-click `AutoDebloaterUI.bat` → **Properties** → check **Unblock** → **OK**.
 * **Option 2:** In the SmartScreen window, click **More info** → **Run anyway**.
 
 ### Automated WinUtil Mode (`config.json`)
