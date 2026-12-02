@@ -2,71 +2,96 @@
 
 > 🇬🇧 **English** | 🇷🇺 [Русский](README.ru.md)
 
-A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, and disk cleanup utility featuring a modern dark WPF GUI — built as a convenient wrapper around **Chris Titus Tech's WinUtil** for IT administrators and power users.
+A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC audit, and system maintenance utility featuring a modern dark WPF GUI — built as a convenient wrapper around **Chris Titus Tech's WinUtil** for IT administrators and power users.
 
 ![AutoDebloaterUI Screenshot](screenshot.png)
 
-## ✨ Key Features
+## ✨ Key Features (v1.1)
 
 * **Single Transparent File:** Delivered as an open `.bat` file with embedded PowerShell/WPF code — no unsigned `.exe` binaries, no external dependencies, easy to inspect in any text editor.
-* **Standalone Execution:** Automatically copies itself to `C:\ProgramData\AutoDebloaterUI` and cleans up after exit. Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
-* **Multi-Profile Support:** Applies registry tweaks and cleans temporary files across **all user profiles** in `C:\Users`, including the `Default` profile template for future accounts.
-* **Safe Defaults & Quick Presets:** Manual start only with built-in **Recommended**, **Full (IT)**, and **Cleanup Only** presets, plus hover tooltips (`?`) explaining every option.
-* **Safety First:** Optional Windows System Restore Point creation before making changes, internet check before launching WinUtil, and safe browser cleanup that preserves passwords, bookmarks, cookies, and extensions.
-* **Bilingual Interface (`RU | EN`):** Auto-detects Windows UI language with instant manual switching.
-* **Live Logging:** Real-time progress bar, freed disk space counter, and one-click **Copy Log** / **Save Log** buttons.
+* **Standalone & Drive-Independent:** Copies itself to `%ProgramData%\AutoDebloaterUI` and cleans up after exit (no hardcoded `C:` paths). Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
+* **Persistent HKLM Policies & Verification Pass:** Locks down consumer bloat, Copilot, Widgets / News & Interests, and post-update OOBE prompts under `HKLM\SOFTWARE\Policies`, and verifies every applied setting with read-back checks (`[VERIFIED]`).
+* **Windows 10 & Windows 11 Aware:** Automatically detects OS build (`>= 22000` for Win 11) and adapts both HKLM policies and per-user tweaks (classic right-click menu & Widgets on Win 11; News & Interests taskbar panel on Win 10).
+* **Read-Only PC Audit Mode:** Inspect HKLM policies, hibernation status, consumer Provisioned UWP packages, per-profile tweak coverage, Windows Update cache size, and stuck print jobs without changing anything.
+* **Multi-Profile Support + Provisioned UWP Cleanup:** Processes all profiles via `Win32_UserProfile` + `Default` template (skipping `defaultuser0`, `TEMP`, `.bak`, with 3 `reg load` retries), plus optional `Remove-AppxProvisionedPackage` cleanup.
+* **WinUtil Online (TLS 1.2) + Offline Fallback:** Enforces TLS 1.2 for WinUtil on older Windows 10 builds and automatically falls back to a local `winutil.ps1` placed next to the script if offline.
+* **System Maintenance Suite:** Optional WinSxS cleanup (`DISM StartComponentCleanup`), DNS flush + Print Spooler queue reset, and system integrity repair (`DISM RestoreHealth` + `SFC /scannow`).
+* **Custom Saved Selection & Silent CLI Mode:** Save your preferred checkbox layout to `settings.json`, or run unattended deployments via CLI flags (`/full /silent`, `/clean /silent`, `/audit /silent`, etc.) with automatic log export.
+* **Bilingual Interface (`RU | EN`):** Auto-detects Windows UI language with instant switching, system info banner, hover tooltips (`?`), and one-click **Copy Log** / **Save Log**.
 
 ---
 
 ## 🚀 Usage
 
-1. Download `AutoDebloaterUI.bat` (and optionally place your WinUtil `config.json` in the same folder for fully automated WinUtil runs).
-2. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
-3. Choose a preset or customize individual checkboxes (hover over `?` for details).
-4. Click **Start**.
+1. Download the `AutoDebloaterUI-v1.1.zip` archive from **Releases** and extract it.
+2. *(Optional)* Place your WinUtil `config.json` (for automatic WinUtil runs) and/or a local `winutil.ps1` (for offline fallback) in the same folder.
+3. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
+4. Click **PC Audit** to inspect the machine first, or choose a preset (**Recommended**, **Full (IT)**, **Cleanup Only**) / customize checkboxes (hover over `?` for details) and click **Start**.
+5. Click **Save Selection** to store your preferred checkboxes and language in `settings.json` next to the script.
+
+### Command-Line Interface (Silent & Automated Runs)
+
+```cmd
+AutoDebloaterUI.bat /full /silent
+AutoDebloaterUI.bat /full /silent /noshutdown
+AutoDebloaterUI.bat /clean /silent
+AutoDebloaterUI.bat /audit /silent
+AutoDebloaterUI.bat /safe /winsxs /autostart
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `/safe` or `/recommended` | Selects the Recommended preset |
+| `/full` | Selects the Full (IT) preset |
+| `/clean` | Selects the Cleanup Only preset |
+| `/audit` | Runs read-only PC Audit instead of making changes |
+| `/winsxs` | Enables DISM WinSxS component store cleanup |
+| `/repair` | Enables DISM RestoreHealth + SFC integrity repair |
+| `/noshutdown` | Disables auto-shutdown even when using `/full` |
+| `/silent` | Runs headless without GUI and auto-saves the log to `Logs\<PC>_<Date>.txt` |
+| `/autostart` | Opens the GUI and starts execution automatically |
 
 ### SmartScreen / Downloaded File Notice
 Because the script is downloaded from the internet, Windows Defender SmartScreen may show a warning on first launch:
 * **Option 1:** Right-click `AutoDebloaterUI.bat` → **Properties** → check **Unblock** → **OK**.
 * **Option 2:** In the SmartScreen window, click **More info** → **Run anyway**.
 
-### Automated WinUtil Mode (`config.json`)
-* If a `config.json` file (exported from WinUtil) is located in the same directory as the script, WinUtil runs automatically in headless mode using that configuration.
-* If `config.json` is not present, WinUtil opens in standard interactive mode.
-
 ---
 
 ## 🔧 What It Does
 
 ### 1. System Stage
-* **System Restore Point** *(enabled by default)* — Creates a restore point on drive `C:` via `Checkpoint-Computer`.
-* **Chris Titus WinUtil** *(enabled by default)* — Verifies connectivity to `christitus.com/win` and runs the official WinUtil script. Cleanly skipped if offline.
-* **Disable Hibernation & Fast Startup** *(optional)* — Runs `powercfg /h off` to delete `hiberfil.sys` and reclaim disk space.
+* **System Restore Point** *(enabled by default)* — Creates a restore point on `%SystemDrive%` via `Checkpoint-Computer`.
+* **Chris Titus WinUtil** *(enabled by default)* — Checks `christitus.com/win` with TLS 1.2 enabled and runs WinUtil (auto mode with `config.json`, or interactive). Automatically uses a local `winutil.ps1` if offline.
+* **HKLM System Policies** *(enabled by default, read-back verified)*:
 
-### 2. All-Users Profile Tweaks (`C:\Users\*` + `Default`)
+| Policy Path | Setting | Purpose |
+| :--- | :--- | :--- |
+| `HKLM\...\Policies\Microsoft\Windows\CloudContent` | `DisableWindowsConsumerFeatures = 1`, `DisableSoftLanding = 1`, `DisableCloudOptimizedContent = 1` | Blocks consumer bloatware auto-installs and tips |
+| `HKLM\...\Policies\Microsoft\Windows\WindowsCopilot` | `TurnOffWindowsCopilot = 1` | Disables Windows Copilot machine-wide |
+| `HKLM\...\CurrentVersion\UserProfileEngagement` | `ScoobeSystemSettingEnabled = 0` | Blocks post-update "Finish setting up your device" prompt |
+| `HKLM\...\Policies\Microsoft\Dsh` *(Win 11)* | `AllowNewsAndInterests = 0` | Disables Widgets machine-wide |
+| `HKLM\...\Policies\Microsoft\Windows\Windows Feeds` *(Win 10)* | `EnableFeeds = 0` | Disables News & Interests machine-wide |
 
-**Profile Debloat (14 tweaks, enabled by default):**
+* **Provisioned UWP Cleanup** *(optional)* — Removes consumer pre-installed UWP packages (`Clipchamp`, `BingNews`, `BingWeather`, `Getstarted`, `MicrosoftOfficeHub`, `MicrosoftSolitaireCollection`, `People`, `SkypeApp`, `Todos`, `WindowsFeedbackHub`, `ZuneVideo`, consumer `Teams`) via `Remove-AppxProvisionedPackage`.
+* **Disable Hibernation & Fast Startup** *(optional)* — Runs `powercfg /h off` to remove `hiberfil.sys`.
 
-| Category | Tweaks Applied |
-| :--- | :--- |
-| **Background & Privacy** | Disable background apps (`GlobalUserDisabled = 1`), disable Advertising ID (`AdvertisingInfo\Enabled = 0`) |
-| **Taskbar** | Hide Widgets (`TaskbarDa = 0`), hide Copilot button (`ShowCopilotButton = 0`) |
-| **Ads & Suggestions** | Disable 9 `ContentDeliveryManager` flags (OEM/pre-installed/silent apps, Start menu & system suggestions) |
-| **Windows 11 UX** | Restore classic right-click context menu (`CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`) |
-| **Startup Cleanup** | Remove `OneDrive`, `Teams`, and `MicrosoftEdgeAutoLaunch` entries from `HKCU\...\Run` |
+### 2. All-Users Profile Tweaks (`Win32_UserProfile` + `Default`)
+* **Profile Debloat** *(enabled by default, read-back verified)* — Disables background apps (`GlobalUserDisabled = 1`), Advertising ID (`Enabled = 0`), per-user OOBE prompt (`ScoobeSystemSettingEnabled = 0`), 9 `ContentDeliveryManager` flags, removes `OneDrive`/`Teams`/`MicrosoftEdgeAutoLaunch` from `Run`, plus OS-specific tweaks:
+  * **Windows 11:** Hides Widgets (`TaskbarDa = 0`), Copilot button (`ShowCopilotButton = 0`), restores classic right-click context menu.
+  * **Windows 10:** Disables News & Interests taskbar panel (`ShellFeedsTaskbarViewMode = 2`).
+* **UI Animations & Visual Effects** *(8 tweaks, optional)* — Disables `DragFullWindows`, `MinAnimate`, `TaskbarAnimations`, `EnableAeroPeek`, `ListviewShadow`, `ListviewAlphaSelect`, sets `VisualFXSetting = 3` and `MenuShowDelay = 200`.
 
-**UI Animations & Visual Effects (8 tweaks, optional):**
-* Disables showing window contents while dragging (`DragFullWindows = 0`), window minimize/maximize animation (`MinAnimate = 0`), taskbar animations (`TaskbarAnimations = 0`), Aero Peek (`EnableAeroPeek = 0`), icon label shadows (`ListviewShadow = 0`), translucent selection rectangle (`ListviewAlphaSelect = 0`), sets `VisualFXSetting = 3`, and lowers `MenuShowDelay` to `200`.
-
-### 3. Temp, Browser & System Disk Cleanup
-* **User Temp & Browser Cache** *(enabled by default)* — Clears `AppData\Local\Temp` and browser caches (`Cache`, `Code Cache`, `GPUCache`, `ShaderCache`, `Service Worker` / `cache2`) across all profiles for:
-  * Google Chrome, Microsoft Edge, Brave, Opera / Opera GX, Vivaldi, Yandex Browser, and Mozilla Firefox.
-  * *Saved passwords, bookmarks, cookies, extensions, and browsing history are preserved.*
-* **Browsing History** *(optional)* — Deletes `History`, `Visited Links`, `Top Sites`, and `Media History` in Chromium-based browsers (Firefox history is intentionally skipped because Firefox stores history and bookmarks together in `places.sqlite`).
-* **System Cleanup** *(enabled by default)* — Empties the Recycle Bin for all users, clears Windows Update cache (`C:\Windows\SoftwareDistribution\Download`), and clears Delivery Optimization cache.
+### 3. Temp, Browser & System Maintenance
+* **User Temp & Browser Cache** *(enabled by default)* — Clears `AppData\Local\Temp` and caches across all profiles for **Chrome, Edge, Brave, Opera / Opera GX, Vivaldi, Yandex Browser, and Firefox**. *Passwords, bookmarks, cookies, extensions, and history are preserved.*
+* **Browsing History** *(optional)* — Clears Chromium history files (Firefox history is skipped to protect bookmarks in `places.sqlite`).
+* **System Cleanup** *(enabled by default)* — Empties `%SystemDrive%\$Recycle.Bin`, reliably stops `UsoSvc`/`wuauserv`/`bits` (polling up to 15s for `Stopped`), clears `%SystemRoot%\SoftwareDistribution\Download`, restarts services, and clears Delivery Optimization cache.
+* **WinSxS Cleanup** *(optional)* — Runs `DISM /Online /Cleanup-Image /StartComponentCleanup`.
+* **DNS & Print Spooler Reset** *(optional)* — Runs `ipconfig /flushdns` and clears stuck jobs in `%SystemRoot%\System32\spool\PRINTERS`.
+* **System Integrity Repair** *(optional)* — Runs `DISM /Online /Cleanup-Image /RestoreHealth` and `sfc /scannow`.
 
 ### 4. Shutdown
-* **Auto-Shutdown** *(optional)* — Starts a 20-second shutdown countdown after completion with a **Cancel Shutdown** button (`shutdown /a`).
+* **Auto-Shutdown** *(optional)* — Starts a 20-second shutdown countdown with a **Cancel Shutdown** button (`shutdown /a`).
 
 ---
 
@@ -74,14 +99,14 @@ Because the script is downloaded from the internet, Windows Defender SmartScreen
 
 * Windows 10 or Windows 11 (PowerShell 5.1+, built-in)
 * Administrator privileges
-* Internet connection (only required for the Chris Titus WinUtil step)
+* Internet connection (only needed for online WinUtil unless using local `winutil.ps1`)
 
 ---
 
 ## 🙏 Credits & Disclaimer
 
-* System-wide optimization is powered by **[Chris Titus Tech's WinUtil](https://github.com/ChrisTitusTech/winutil)**. This project does not bundle or redistribute WinUtil code — it invokes the official script directly from `https://christitus.com/win`.
-* **Disclaimer:** This is an independent, unofficial community wrapper and is not affiliated with or endorsed by Chris Titus Tech. Please report any issues related to this GUI or multi-profile script in this repository.
+* System-wide optimization is powered by **[Chris Titus Tech's WinUtil](https://github.com/ChrisTitusTech/winutil)**. This project does not bundle or redistribute WinUtil code — it invokes the official script directly from `https://christitus.com/win` (or an optional user-supplied local `winutil.ps1`).
+* **Disclaimer:** This is an independent, unofficial community wrapper and is not affiliated with or endorsed by Chris Titus Tech. Please report any issues related to this GUI or maintenance script in this repository.
 
 ## 📄 License
 
