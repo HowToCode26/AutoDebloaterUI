@@ -17,6 +17,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 * **WinUtil Online (TLS 1.2) + Offline Fallback:** Enforces TLS 1.2 for WinUtil on older Windows 10 builds and automatically falls back to a local `winutil.ps1` placed next to the script if offline.
 * **System Maintenance Suite:** Optional WinSxS cleanup (`DISM StartComponentCleanup`), DNS flush + Print Spooler queue reset, and system integrity repair (`DISM RestoreHealth` + `SFC /scannow`).
 * **Custom Saved Selection & Silent CLI Mode:** Save your preferred checkbox layout to `settings.json`, or run unattended deployments via CLI flags (`/full /silent`, `/clean /silent`, `/audit /silent`, etc.) with automatic log export.
+* **Automatic GitHub Update Check:** Quietly checks GitHub Releases in the background on startup (no API rate limits) and displays an update prompt when a newer version is available — updating `AutoDebloaterUI.bat` in one click without touching `config.json` or `settings.json`.
 * **Bilingual Interface (`RU | EN`):** Auto-detects Windows UI language with instant switching, system info banner, hover tooltips (`?`), and one-click **Copy Log** / **Save Log**.
 
 ---
@@ -50,6 +51,7 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | `/noshutdown` | Disables auto-shutdown even when using `/full` |
 | `/silent` | Runs headless without GUI and auto-saves the log to `Logs\<PC>_<Date>.txt` |
 | `/autostart` | Opens the GUI and starts execution automatically |
+| `/noupdate` | Disables the startup GitHub update check |
 
 ### SmartScreen / Downloaded File Notice
 Because the script is downloaded from the internet, Windows Defender SmartScreen may show a warning on first launch:
@@ -69,6 +71,7 @@ Because the script is downloaded from the internet, Windows Defender SmartScreen
 | :--- | :--- | :--- |
 | `HKLM\...\Policies\Microsoft\Windows\CloudContent` | `DisableWindowsConsumerFeatures = 1`, `DisableSoftLanding = 1`, `DisableCloudOptimizedContent = 1` | Blocks consumer bloatware auto-installs and tips |
 | `HKLM\...\Policies\Microsoft\Windows\WindowsCopilot` | `TurnOffWindowsCopilot = 1` | Disables Windows Copilot machine-wide |
+| `HKLM\...\Policies\Microsoft\Edge` | `StartupBoostEnabled = 0`, `BackgroundModeEnabled = 0` | Prevents Edge background autostart |
 | `HKLM\...\CurrentVersion\UserProfileEngagement` | `ScoobeSystemSettingEnabled = 0` | Blocks post-update "Finish setting up your device" prompt |
 | `HKLM\...\Policies\Microsoft\Dsh` *(Win 11)* | `AllowNewsAndInterests = 0` | Disables Widgets machine-wide |
 | `HKLM\...\Policies\Microsoft\Windows\Windows Feeds` *(Win 10)* | `EnableFeeds = 0` | Disables News & Interests machine-wide |
@@ -79,7 +82,7 @@ Because the script is downloaded from the internet, Windows Defender SmartScreen
 ### 2. All-Users Profile Tweaks (`Win32_UserProfile` + `Default`)
 * **Profile Debloat** *(enabled by default, read-back verified)* — Disables background apps (`GlobalUserDisabled = 1`), Advertising ID (`Enabled = 0`), per-user OOBE prompt (`ScoobeSystemSettingEnabled = 0`), 9 `ContentDeliveryManager` flags, removes `OneDrive`/`Teams`/`MicrosoftEdgeAutoLaunch` from `Run`, plus OS-specific tweaks:
   * **Windows 11:** Hides Widgets (`TaskbarDa = 0`), Copilot button (`ShowCopilotButton = 0`), restores classic right-click context menu.
-  * **Windows 10:** Disables News & Interests taskbar panel (`ShellFeedsTaskbarViewMode = 2`).
+  * **Windows 10:** News & Interests is disabled globally via `HKLM` policy (`EnableFeeds = 0`). Running `OneDrive`, `Teams`, and `Edge` processes are stopped before startup cleanup.
 * **UI Animations & Visual Effects** *(8 tweaks, optional)* — Disables `DragFullWindows`, `MinAnimate`, `TaskbarAnimations`, `EnableAeroPeek`, `ListviewShadow`, `ListviewAlphaSelect`, sets `VisualFXSetting = 3` and `MenuShowDelay = 200`.
 
 ### 3. Temp, Browser & System Maintenance

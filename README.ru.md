@@ -17,6 +17,7 @@
 * **WinUtil онлайн (TLS 1.2) + офлайн-подхват:** принудительно включает TLS 1.2 в дочернем PowerShell для совместимости со старыми сборками Windows 10 и автоматически запускает локальный `winutil.ps1` (если лежит рядом), когда нет интернета.
 * **Сервисные инструменты:** очистка хранилища WinSxS (`DISM StartComponentCleanup`), сброс DNS и очереди спулера печати, а также проверка целостности (`DISM RestoreHealth` + `SFC /scannow`).
 * **Сохранение выбора и тихий CLI-режим:** кнопка **«Запомнить выбор»** сохраняет галочки и язык в `settings.json`, а ключи командной строки (`/full /silent`, `/clean /silent`, `/audit /silent`) позволяют запускать утилиту без окна с автосохранением лога.
+* **Автоматическая проверка обновлений (GitHub Releases):** при запуске в фоне проверяет наличие новой версии (без лимитов GitHub API) и показывает всплывающее окно с предложением обновиться — перезаписывает только `AutoDebloaterUI.bat`, не трогая `config.json` и `settings.json`.
 * **Два языка (`RU | EN`):** автоопределение языка Windows, инфо-строка о ПК в шапке и логе, подсказки `?` и кнопки **«Копировать лог»** / **«Сохранить лог»**.
 
 ---
@@ -50,6 +51,7 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | `/noshutdown` | Принудительно отключает автовыключение (даже с `/full`) |
 | `/silent` | Тихий запуск без окна с автосохранением лога в `Logs\<ПК>_<Дата>.txt` |
 | `/autostart` | Открывает окно и сразу запускает выполнение |
+| `/noupdate` | Отключает проверку обновлений на GitHub при старте |
 
 ### Если Windows SmartScreen предупреждает о файле
 Для `.bat`-файлов, скачанных из интернета, Windows может показать предупреждение при первом запуске:
@@ -69,6 +71,7 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | :--- | :--- | :--- |
 | `HKLM\...\Policies\Microsoft\Windows\CloudContent` | `DisableWindowsConsumerFeatures = 1`, `DisableSoftLanding = 1`, `DisableCloudOptimizedContent = 1` | Блокирует автоустановку рекламных приложений и советы |
 | `HKLM\...\Policies\Microsoft\Windows\WindowsCopilot` | `TurnOffWindowsCopilot = 1` | Отключает Windows Copilot для всей системы |
+| `HKLM\...\Policies\Microsoft\Edge` | `StartupBoostEnabled = 0`, `BackgroundModeEnabled = 0` | Отключает фоновый запуск и Startup Boost Edge |
 | `HKLM\...\CurrentVersion\UserProfileEngagement` | `ScoobeSystemSettingEnabled = 0` | Отключает экран «Давайте завершим настройку устройства» |
 | `HKLM\...\Policies\Microsoft\Dsh` *(Win 11)* | `AllowNewsAndInterests = 0` | Отключает виджеты для всех пользователей |
 | `HKLM\...\Policies\Microsoft\Windows\Windows Feeds` *(Win 10)* | `EnableFeeds = 0` | Отключает «Новости и интересы» для всех пользователей |
@@ -79,7 +82,7 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 ### 2. Настройка всех профилей (`Win32_UserProfile` + `Default`)
 * **Деблоат профилей** *(включено по умолчанию, с проверкой `[VERIFIED]`)* — отключает фоновые приложения (`GlobalUserDisabled = 1`), рекламный ID (`Enabled = 0`), экран OOBE (`ScoobeSystemSettingEnabled = 0`), 9 параметров `ContentDeliveryManager`, очищает автозагрузку `OneDrive`/`Teams`/`MicrosoftEdgeAutoLaunch` и применяет ОС-специфичные настройки:
   * **Windows 11:** скрывает виджеты (`TaskbarDa = 0`), кнопку Copilot (`ShowCopilotButton = 0`), возвращает классическое меню ПКМ.
-  * **Windows 10:** отключает панель «Новости и интересы» (`ShellFeedsTaskbarViewMode = 2`).
+  * **Windows 10:** «Новости и интересы» глобально отключаются через политику `HKLM` (`EnableFeeds = 0`). Перед очисткой автозагрузки завершаются активные процессы `OneDrive`, `Teams` и `Edge`.
 * **Упрощение анимаций и визуальных эффектов** *(8 твиков, опционально)* — отключает `DragFullWindows`, `MinAnimate`, `TaskbarAnimations`, `EnableAeroPeek`, `ListviewShadow`, `ListviewAlphaSelect`, выставляет `VisualFXSetting = 3` и `MenuShowDelay = 200`.
 
 ### 3. Очистка Temp, браузеров и системное обслуживание

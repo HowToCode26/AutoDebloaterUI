@@ -35,7 +35,7 @@ if /i not "%~dp0"=="%WORK_DIR%\" (
     )
 
     set "SRC_DIR=%~dp0"
-    powershell -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false))"
+    powershell -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false))"
     powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
     exit /b
 )
@@ -61,6 +61,8 @@ $progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\P
 Set-Location "$sysDrive\"
 
 $appVersion       = '1.1'
+$repoOwner        = 'HowToCode26'
+$repoName         = 'AutoDebloaterUI'
 $workDir          = Join-Path $progData 'AutoDebloaterUI'
 $cfgPath          = Join-Path $workDir 'config.json'
 $localWinUtilPath = Join-Path $workDir 'winutil.ps1'
@@ -101,6 +103,16 @@ if (Test-Path -LiteralPath $srcFile) {
     }
 }
 
+$srcFullPath = ''
+$srcFullFile = Join-Path $workDir 'src_file.txt'
+if (Test-Path -LiteralPath $srcFullFile) {
+    $rawFull = Get-Content -LiteralPath $srcFullFile -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    if ($rawFull) { $srcFullPath = $rawFull.Trim() }
+}
+if (-not $srcFullPath -and $srcPath) {
+    $srcFullPath = Join-Path $srcPath 'AutoDebloaterUI.bat'
+}
+
 $cliRaw  = ''
 $cliFile = Join-Path $workDir 'cli_args.txt'
 if (Test-Path -LiteralPath $cliFile) {
@@ -115,6 +127,7 @@ $cliSilent     = ($cliTokens -contains 'silent') -or ($cliTokens -contains 'quie
 $cliAutoStart  = ($cliTokens -contains 'autostart')
 $cliAudit      = ($cliTokens -contains 'audit')
 $cliNoShutdown = ($cliTokens -contains 'noshutdown')
+$cliNoUpdate   = ($cliTokens -contains 'noupdate')
 $cliWinSxS     = ($cliTokens -contains 'winsxs')
 $cliRepair     = ($cliTokens -contains 'repair')
 $cliPreset     = $null
@@ -283,6 +296,22 @@ $L = @{
         LogAuditProfLock = '  -> [{0}]: куст реестра занят, проверка пропущена'
         LogAuditDisk     = '[Аудит] Кэш Windows Update: {0} МБ | Заданий в спулере печати: {1}'
         LogAuditEnd      = '--- Аудит завершён ---'
+        UpdTitle         = 'Доступно обновление'
+        UpdHeading       = 'Доступна новая версия AutoDebloaterUI {0}'
+        UpdBody          = 'Вы хотите скачать и обновить программу автоматически прямо сейчас?'
+        UpdNote          = 'Будет обновлён только файл AutoDebloaterUI.bat. Ваши config.json и settings.json останутся без изменений.'
+        UpdVerLabel      = 'Текущая версия: v{0}  →  Новая версия: {1}'
+        UpdBtnYes        = 'Да, обновить'
+        UpdBtnNo         = 'Нет'
+        UpdBadge         = 'Обновить до {0}'
+        StUpdDownloading = 'Скачивание и установка обновления {0}...'
+        StUpdDone        = 'Обновление {0} установлено! Перезапуск программы...'
+        StUpdFailed      = 'Не удалось выполнить автообновление. Подробности в логе.'
+        LogUpdAvail      = '[INFO] Доступно обновление на GitHub: {0} (текущая: v{1}).'
+        LogUpdStart      = '[UPDATE] Скачивание обновления AutoDebloaterUI {0} с GitHub...'
+        LogUpdOk         = '[UPDATE] Файл успешно обновлён ({0}). Перезапуск...'
+        LogUpdErr        = '[UPDATE] Не удалось обновить автоматически: {0}'
+        UpdErrOpenMsg    = "Не удалось автоматически обновить файл:`n{0}`n`n(Возможно, флешка уже извлечена, нет доступа на запись или пропал интернет.)`n`nОткрыть страницу релиза {1} на GitHub в браузере?"
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -425,6 +454,22 @@ $L = @{
         LogAuditProfLock = '  -> [{0}]: registry hive locked, skipped'
         LogAuditDisk     = '[Audit] Windows Update cache: {0} MB | Stuck print spooler files: {1}'
         LogAuditEnd      = '--- Audit complete ---'
+        UpdTitle         = 'Update Available'
+        UpdHeading       = 'AutoDebloaterUI {0} is available'
+        UpdBody          = 'Would you like to download and update the application automatically now?'
+        UpdNote          = 'Only AutoDebloaterUI.bat will be replaced. Your config.json and settings.json will remain untouched.'
+        UpdVerLabel      = 'Current version: v{0}  →  New version: {1}'
+        UpdBtnYes        = 'Yes, Update'
+        UpdBtnNo         = 'No'
+        UpdBadge         = 'Update to {0}'
+        StUpdDownloading = 'Downloading and installing update {0}...'
+        StUpdDone        = 'Update {0} installed! Restarting application...'
+        StUpdFailed      = 'Auto-update failed. See log for details.'
+        LogUpdAvail      = '[INFO] Update available on GitHub: {0} (current: v{1}).'
+        LogUpdStart      = '[UPDATE] Downloading AutoDebloaterUI {0} from GitHub...'
+        LogUpdOk         = '[UPDATE] File updated successfully ({0}). Restarting...'
+        LogUpdErr        = '[UPDATE] Automatic update failed: {0}'
+        UpdErrOpenMsg    = "Could not update the file automatically:`n{0}`n`n(The USB drive may have been removed, folder may be read-only, or connection dropped.)`n`nOpen the {1} release page on GitHub in your browser?"
     }
 }
 
@@ -517,8 +562,9 @@ if ($cliRepair)     { $sync.OptSfcDism  = $true }
 if ($cliNoShutdown) { $sync.OptShutdown = $false }
 
 $script:cleanupTriggered = $false
+$script:skipSelfCleanup  = $false
 function Invoke-SelfCleanup {
-    if ($script:cleanupTriggered) { return }
+    if ($script:cleanupTriggered -or $script:skipSelfCleanup) { return }
     $script:cleanupTriggered = $true
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'cmd.exe'
@@ -1316,11 +1362,171 @@ $workerScript = {
     }
 }
 
+
+# ================= МОДУЛЬ АВТООБНОВЛЕНИЯ (GITHUB RELEASES) =================
+$updateCheckScript = {
+    param($Owner, $Repo, $CurrentVer)
+
+    function ConvertTo-SafeVer([string]$v) {
+        if (-not $v) { return $null }
+        $c = $v.Trim().TrimStart('v', 'V')
+        if ($c -match '^(\d+(?:\.\d+){0,3})') {
+            $n = $matches[1]
+            if ($n -notmatch '\.') { $n = "$n.0" }
+            try { return [System.Version]::Parse($n) } catch { return $null }
+        }
+        return $null
+    }
+
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $req = [System.Net.HttpWebRequest]::Create("https://github.com/$Owner/$Repo/releases/latest")
+        $req.Method            = 'GET'
+        $req.AllowAutoRedirect = $false
+        $req.Timeout           = 4000
+        $req.ReadWriteTimeout  = 4000
+        $req.UserAgent         = "AutoDebloaterUI/$CurrentVer"
+
+        $targetUrl = ''
+        try {
+            $resp = $req.GetResponse()
+            $loc  = $resp.Headers['Location']
+            $uri  = if ($resp.ResponseUri) { $resp.ResponseUri.AbsoluteUri } else { '' }
+            $resp.Close()
+            $targetUrl = if ($loc) { $loc } else { $uri }
+        } catch [System.Net.WebException] {
+            if ($_.Exception.Response) {
+                $loc = $_.Exception.Response.Headers['Location']
+                if ($loc) { $targetUrl = $loc }
+                $_.Exception.Response.Close()
+            }
+        }
+
+        if ($targetUrl -match '/releases/tag/([^/?#]+)') {
+            $tag       = $matches[1].Trim()
+            $remoteVer = ConvertTo-SafeVer $tag
+            $localVer  = ConvertTo-SafeVer $CurrentVer
+            if ($remoteVer -and $localVer -and ($remoteVer -gt $localVer)) {
+                return @{
+                    Available  = $true
+                    Tag        = $tag
+                    VersionStr = $remoteVer.ToString()
+                    ReleaseUrl = "https://github.com/$Owner/$Repo/releases/tag/$tag"
+                }
+            }
+        }
+    } catch {}
+    return @{ Available = $false }
+}
+
+$updateDownloadScript = {
+    param($Owner, $Repo, $Tag, $ExpectedVerStr, $CurrentVer, $TargetBatPath)
+
+    function ConvertTo-SafeVer([string]$v) {
+        if (-not $v) { return $null }
+        $c = $v.Trim().TrimStart('v', 'V')
+        if ($c -match '^(\d+(?:\.\d+){0,3})') {
+            $n = $matches[1]
+            if ($n -notmatch '\.') { $n = "$n.0" }
+            try { return [System.Version]::Parse($n) } catch { return $null }
+        }
+        return $null
+    }
+
+    try {
+        if (-not $TargetBatPath) { throw 'Original script path is unknown.' }
+        $parentDir = Split-Path -Parent $TargetBatPath
+        if (-not $parentDir -or -not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+            throw "Folder not found: $parentDir"
+        }
+
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $expectedVer = ConvertTo-SafeVer $ExpectedVerStr
+        $wc = New-Object System.Net.WebClient
+        $wc.Headers.Add('User-Agent', "AutoDebloaterUI/$CurrentVer")
+
+        $rawText = $null
+        try {
+            # 1. Прямое скачивание AutoDebloaterUI.bat из тега релиза
+            try {
+                $rawUrl = "https://raw.githubusercontent.com/$Owner/$Repo/$Tag/AutoDebloaterUI.bat"
+                $bytes  = $wc.DownloadData($rawUrl)
+                if ($bytes -and $bytes.Length -gt 20000) {
+                    $txt = [System.Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF)
+                    if ($txt.StartsWith('@echo off') -and $txt.Contains('###PS_START###')) {
+                        $verOk = $true
+                        if ($txt -match '\$appVersion\s*=\s*''([^'']+)''') {
+                            $dlVer = ConvertTo-SafeVer $matches[1]
+                            if ($dlVer -and $expectedVer -and ($dlVer -lt $expectedVer)) {
+                                $verOk = $false
+                            }
+                        }
+                        if ($verOk) { $rawText = $txt }
+                    }
+                }
+            } catch {}
+
+            # 2. Резервный вариант: извлечение AutoDebloaterUI.bat из ZIP-архива релиза
+            if (-not $rawText) {
+                try {
+                    Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
+                    $zipUrl   = "https://github.com/$Owner/$Repo/releases/download/$Tag/AutoDebloaterUI-$Tag.zip"
+                    $zipBytes = $wc.DownloadData($zipUrl)
+                    if ($zipBytes -and $zipBytes.Length -gt 5000) {
+                        $ms  = [System.IO.MemoryStream]::new($zipBytes)
+                        $arc = [System.IO.Compression.ZipArchive]::new($ms, [System.IO.Compression.ZipArchiveMode]::Read)
+                        try {
+                            $entry = $arc.Entries | Where-Object { $_.Name -ieq 'AutoDebloaterUI.bat' } | Select-Object -First 1
+                            if ($entry) {
+                                $sr  = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::UTF8)
+                                $txt = $sr.ReadToEnd().TrimStart([char]0xFEFF)
+                                $sr.Close()
+                                if ($txt.StartsWith('@echo off') -and $txt.Contains('###PS_START###') -and $txt.Length -gt 20000) {
+                                    $rawText = $txt
+                                }
+                            }
+                        } finally {
+                            $arc.Dispose()
+                            $ms.Dispose()
+                        }
+                    }
+                } catch {}
+            }
+        } finally {
+            $wc.Dispose()
+        }
+
+        if (-not $rawText) {
+            throw 'Failed to download or validate AutoDebloaterUI.bat from GitHub.'
+        }
+
+        # Нормализация переносов строк в Windows CRLF и запись в UTF-8 без BOM
+        $crlfText = $rawText -replace "`r`n", "`n" -replace "`n", "`r`n"
+        [System.IO.File]::WriteAllText($TargetBatPath, $crlfText, [System.Text.UTF8Encoding]::new($false))
+
+        if (-not (Test-Path -LiteralPath $TargetBatPath) -or ((Get-Item -LiteralPath $TargetBatPath).Length -lt 20000)) {
+            throw 'Updated file verification failed.'
+        }
+
+        return @{ Success = $true; Path = $TargetBatPath; Error = '' }
+    } catch {
+        return @{ Success = $false; Path = $TargetBatPath; Error = $_.Exception.Message }
+    }
+}
+
 # ================= ТИХИЙ РЕЖИМ (/silent) БЕЗ ОКНА WPF =================
 if ($cliSilent) {
     $sync.IsRunning   = $true
     $sync.IsAuditMode = $cliAudit
     & $workerScript $sync
+
+    if (-not $cliNoUpdate) {
+        $updInfo = & $updateCheckScript $repoOwner $repoName $appVersion
+        if ($updInfo -and $updInfo.Available) {
+            $tsUpd = (Get-Date).ToString('HH:mm:ss')
+            $sync.LogAll.Add("[$tsUpd] $([string]::Format($L[$sync.Lang].LogUpdAvail, $updInfo.Tag, $appVersion))")
+        }
+    }
 
     # Автосохранение лога в <srcPath>\Logs или в %SystemDrive%\AutoDebloaterUI_Logs
     $logFileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
@@ -1747,14 +1953,19 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             </StackPanel>
         </Grid>
 
-        <!-- Нижняя строка: подсказка + версия в уголке -->
+        <!-- Нижняя строка: подсказка + бейдж обновления + версия в уголке -->
         <Grid Grid.Row="8" Margin="2,6,2,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="TxtOptionsHint" Grid.Column="0" Text="..." FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
-            <TextBlock x:Name="TxtVersion" Grid.Column="1" Text="v1.1" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
+                        Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
+                        Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <TextBlock x:Name="TxtVersion" Text="v1.1" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280" VerticalAlignment="Center"/>
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>
@@ -1785,6 +1996,7 @@ $step4State       = $window.FindName('Step4State')
 $txtOptionsHeader = $window.FindName('TxtOptionsHeader')
 $txtOptionsHint   = $window.FindName('TxtOptionsHint')
 $txtVersion       = $window.FindName('TxtVersion')
+$btnUpdateBadge   = $window.FindName('BtnUpdateBadge')
 $btnPresetSafe    = $window.FindName('BtnPresetSafe')
 $btnPresetFull    = $window.FindName('BtnPresetFull')
 $btnPresetClean   = $window.FindName('BtnPresetClean')
@@ -2012,6 +2224,10 @@ function Apply-Language($lang) {
 
     if ($script:shutActive) {
         $btnCancelShut.Content = [string]::Format($t.BtnCancelShut, $script:shutSeconds)
+    }
+
+    if ($script:availableUpdate -and $script:availableUpdate.Available) {
+        $btnUpdateBadge.Content = [string]::Format($t.UpdBadge, $script:availableUpdate.Tag)
     }
 
     Update-DynamicLabels
@@ -2249,9 +2465,230 @@ $btnCancelShut.Add_Click({
 
 $btnClose.Add_Click({ $window.Close() })
 
+
+$script:availableUpdate  = $null
+$script:updCheckPs       = $null
+$script:updCheckHandle   = $null
+$script:updDlPs          = $null
+$script:updDlHandle      = $null
+$script:isUpdatingNow    = $false
+
+function Show-UpdatePrompt($updInfo) {
+    $t = $L[$sync.Lang]
+    [xml]$updXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="470" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="#111318" Foreground="#E5E7EB" FontFamily="Segoe UI">
+    <Border Padding="20,18" Background="#111318">
+        <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <Border Width="26" Height="26" CornerRadius="13" Background="#172554" BorderBrush="#3B82F6" BorderThickness="1" Margin="0,0,10,0">
+                    <TextBlock Text="↑" FontSize="14" FontWeight="Bold" Foreground="#60A5FA" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="UpdHeading" Text="..." FontSize="15.5" FontWeight="Bold" Foreground="#F9FAFB" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Border Background="#1A1D24" BorderBrush="#2A2F3A" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
+                <TextBlock x:Name="UpdVerLabel" Text="..." FontFamily="Consolas" FontSize="12" FontWeight="SemiBold" Foreground="#86EFAC"/>
+            </Border>
+
+            <TextBlock x:Name="UpdBody" Text="..." FontSize="13" Foreground="#E5E7EB" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <TextBlock x:Name="UpdNote" Text="..." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,16"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnUpdNo" Content="No" IsCancel="True" Margin="0,0,8,0"
+                        Background="#272C36" Foreground="#E5E7EB" BorderBrush="#374151" BorderThickness="1"
+                        Padding="16,7" FontSize="12.5" FontWeight="SemiBold" Cursor="Hand">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.88"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <Button x:Name="BtnUpdYes" Content="Yes" IsDefault="True"
+                        Background="#2563EB" Foreground="#FFFFFF" BorderThickness="0"
+                        Padding="18,7" FontSize="12.5" FontWeight="SemiBold" Cursor="Hand">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.88"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
+'@
+    $r   = New-Object System.Xml.XmlNodeReader $updXaml
+    $dlg = [System.Windows.Markup.XamlReader]::Load($r)
+    $dlg.Owner = $window
+    $dlg.Title = $t.UpdTitle
+
+    $dlg.FindName('UpdHeading').Text  = [string]::Format($t.UpdHeading, $updInfo.Tag)
+    $dlg.FindName('UpdVerLabel').Text = [string]::Format($t.UpdVerLabel, $appVersion, $updInfo.Tag)
+    $dlg.FindName('UpdBody').Text     = $t.UpdBody
+    $dlg.FindName('UpdNote').Text     = $t.UpdNote
+
+    $btnYes = $dlg.FindName('BtnUpdYes')
+    $btnNo  = $dlg.FindName('BtnUpdNo')
+    $btnYes.Content = $t.UpdBtnYes
+    $btnNo.Content  = $t.UpdBtnNo
+
+    $btnYes.Add_Click({ $dlg.DialogResult = $true;  $dlg.Close() })
+    $btnNo.Add_Click({  $dlg.DialogResult = $false; $dlg.Close() })
+
+    return ($dlg.ShowDialog() -eq $true)
+}
+
+$updDlTimer = New-Object System.Windows.Threading.DispatcherTimer
+$updDlTimer.Interval = [TimeSpan]::FromMilliseconds(180)
+$updDlTimer.Add_Tick({
+    if ($script:updDlHandle -and $script:updDlHandle.IsCompleted) {
+        $updDlTimer.Stop()
+        $res = $null
+        try {
+            $res = $script:updDlPs.EndInvoke($script:updDlHandle) | Select-Object -First 1
+        } catch {
+            $res = @{ Success = $false; Error = $_.Exception.Message }
+        } finally {
+            if ($script:updDlPs) { $script:updDlPs.Dispose(); $script:updDlPs = $null }
+            $script:updDlHandle = $null
+        }
+
+        $prgMain.IsIndeterminate = $false
+        $script:isUpdatingNow    = $false
+        $t = $L[$sync.Lang]
+
+        if ($res -and $res.Success) {
+            $prgMain.Value      = 100
+            $prgMain.Foreground = $brushes.DoneBd
+            $sync.StatusKey     = 'StUpdDone'
+            $sync.StatusArgs    = @($script:availableUpdate.Tag)
+            Update-DynamicLabels
+            $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdOk, $res.Path))`r`n")
+            $txtLog.ScrollToEnd()
+
+            # Не удаляем рабочую папку старым процессом, чтобы не помешать запуску новой версии
+            $script:skipSelfCleanup = $true
+            $escTarget = $res.Path.Replace("'", "''")
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName       = 'powershell.exe'
+            $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"Start-Sleep -Milliseconds 900; Start-Process -FilePath '$escTarget'`""
+            $psi.WindowStyle    = [System.Diagnostics.ProcessWindowStyle]::Hidden
+            $psi.CreateNoWindow = $true
+            [System.Diagnostics.Process]::Start($psi) | Out-Null
+            $window.Close()
+        } else {
+            $errText = if ($res -and $res.Error) { $res.Error } else { 'Unknown error' }
+            $prgMain.Value      = 0
+            $prgMain.Foreground = $brushes.RunBd
+            $sync.StatusKey     = 'StUpdFailed'
+            $sync.StatusArgs    = @()
+            Update-DynamicLabels
+            $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdErr, $errText))`r`n")
+            $txtLog.ScrollToEnd()
+
+            if (-not $sync.IsFinished) {
+                foreach ($c in $allCheckboxes) { $c.IsEnabled = $true }
+                foreach ($p in $allPresets)    { $p.IsEnabled = $true }
+                $btnStart.IsEnabled = $true
+            }
+            $btnAudit.IsEnabled       = $true
+            $btnUpdateBadge.IsEnabled = $true
+
+            $msg = [string]::Format($t.UpdErrOpenMsg, $errText, $script:availableUpdate.Tag)
+            $ans = [System.Windows.MessageBox]::Show($window, $msg, $t.UpdTitle, [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning)
+            if ($ans -eq [System.Windows.MessageBoxResult]::Yes -and $script:availableUpdate.ReleaseUrl) {
+                try { Start-Process $script:availableUpdate.ReleaseUrl } catch {}
+            }
+        }
+    }
+})
+
+function Start-AutoUpdate {
+    if ($script:isUpdatingNow -or $sync.IsRunning -or (-not $script:availableUpdate) -or (-not $script:availableUpdate.Available)) { return }
+    $script:isUpdatingNow = $true
+    $t = $L[$sync.Lang]
+
+    foreach ($c in $allCheckboxes) { $c.IsEnabled = $false }
+    foreach ($p in $allPresets)    { $p.IsEnabled = $false }
+    $btnStart.IsEnabled       = $false
+    $btnAudit.IsEnabled       = $false
+    $btnUpdateBadge.IsEnabled = $false
+
+    $prgMain.IsIndeterminate = $true
+    $prgMain.Foreground      = $brushes.RunBd
+    $sync.StatusKey          = 'StUpdDownloading'
+    $sync.StatusArgs         = @($script:availableUpdate.Tag)
+    Update-DynamicLabels
+    $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdStart, $script:availableUpdate.Tag))`r`n")
+    $txtLog.ScrollToEnd()
+
+    $script:updDlPs = [powershell]::Create()
+    $null = $script:updDlPs.AddScript($updateDownloadScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($script:availableUpdate.Tag).AddArgument($script:availableUpdate.VersionStr).AddArgument($appVersion).AddArgument($srcFullPath)
+    $script:updDlHandle = $script:updDlPs.BeginInvoke()
+    $updDlTimer.Start()
+}
+
+$btnUpdateBadge.Add_Click({
+    if ($script:availableUpdate -and $script:availableUpdate.Available -and (-not $sync.IsRunning) -and (-not $script:isUpdatingNow)) {
+        if (Show-UpdatePrompt $script:availableUpdate) {
+            Start-AutoUpdate
+        }
+    }
+})
+
+$updCheckTimer = New-Object System.Windows.Threading.DispatcherTimer
+$updCheckTimer.Interval = [TimeSpan]::FromMilliseconds(200)
+$updCheckTimer.Add_Tick({
+    if ($script:updCheckHandle -and $script:updCheckHandle.IsCompleted) {
+        $updCheckTimer.Stop()
+        $res = $null
+        try {
+            $res = $script:updCheckPs.EndInvoke($script:updCheckHandle) | Select-Object -First 1
+        } catch {}
+        finally {
+            if ($script:updCheckPs) { $script:updCheckPs.Dispose(); $script:updCheckPs = $null }
+            $script:updCheckHandle = $null
+        }
+
+        if ($res -and $res.Available) {
+            $script:availableUpdate = $res
+            $btnUpdateBadge.Content    = [string]::Format($L[$sync.Lang].UpdBadge, $res.Tag)
+            $btnUpdateBadge.Visibility = 'Visible'
+
+            # Показываем всплывающее окно, только если пользователь сейчас не запустил задачу
+            if ((-not $sync.IsRunning) -and (-not $sync.IsFinished) -and (-not $script:isUpdatingNow)) {
+                if (Show-UpdatePrompt $res) {
+                    Start-AutoUpdate
+                }
+            }
+        }
+    }
+})
+
 $window.Add_ContentRendered({
     if ($cliAutoStart) {
         Start-BackgroundJob $cliAudit
+    } elseif (-not $cliNoUpdate) {
+        $script:updCheckPs = [powershell]::Create()
+        $null = $script:updCheckPs.AddScript($updateCheckScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($appVersion)
+        $script:updCheckHandle = $script:updCheckPs.BeginInvoke()
+        $updCheckTimer.Start()
     }
 })
 
@@ -2260,11 +2697,19 @@ $window.Add_Closed({
     $shutTimer.Stop()
     $copyTimer.Stop()
     $savePresetTimer.Stop()
+    $updCheckTimer.Stop()
+    $updDlTimer.Stop()
     if ($sync.ActiveProc -and -not $sync.ActiveProc.HasExited) {
         try { $sync.ActiveProc.Kill() } catch {}
     }
     if ($script:workerPs) {
         try { $script:workerPs.Stop(); $script:workerPs.Dispose() } catch {}
+    }
+    if ($script:updCheckPs) {
+        try { $script:updCheckPs.Stop(); $script:updCheckPs.Dispose() } catch {}
+    }
+    if ($script:updDlPs) {
+        try { $script:updDlPs.Stop(); $script:updDlPs.Dispose() } catch {}
     }
     Invoke-SelfCleanup
 })
