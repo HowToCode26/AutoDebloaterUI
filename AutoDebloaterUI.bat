@@ -3,11 +3,13 @@ chcp 65001 >nul
 set "SELF=%~f0"
 set "RAW_ARGS=%*"
 set "WORK_DIR=%ProgramData%\AutoDebloaterUI"
+set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "PS_EXE=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
 
 :: 1. Проверка прав администратора (с сохранением CLI-аргументов)
 net session >nul 2>&1
 if %errorLevel% neq 0 (
-    powershell -NoProfile -WindowStyle Hidden -Command "$a = $env:RAW_ARGS; if ([string]::IsNullOrWhiteSpace($a)) { Start-Process -FilePath $env:SELF -Verb RunAs } else { Start-Process -FilePath $env:SELF -ArgumentList $a -Verb RunAs }"
+    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$a = $env:RAW_ARGS; if ([string]::IsNullOrWhiteSpace($a)) { Start-Process -FilePath $env:SELF -Verb RunAs } else { Start-Process -FilePath $env:SELF -ArgumentList $a -Verb RunAs }"
     exit /b
 )
 
@@ -35,22 +37,22 @@ if /i not "%~dp0"=="%WORK_DIR%\" (
     )
 
     set "SRC_DIR=%~dp0"
-    powershell -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false))"
-    powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
+    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false))"
+    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
     exit /b
 )
 
 :: 3. Извлечение скрипта (UTF-8 с BOM для корректной кириллицы в PS 5.1)
 set "TMP_PS1=%WORK_DIR%\AutoDebloaterUI_GUI.ps1"
-powershell -NoProfile -WindowStyle Hidden -Command "$f = Get-Content -LiteralPath $env:SELF -Encoding UTF8; $start = ($f | Select-String -Pattern '^###PS_START###$' | Select-Object -First 1).LineNumber; if ($start) { [System.IO.File]::WriteAllLines($env:TMP_PS1, $f[$start..($f.Count-1)], [System.Text.UTF8Encoding]::new($true)) }"
+"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$f = Get-Content -LiteralPath $env:SELF -Encoding UTF8; $start = ($f | Select-String -Pattern '^###PS_START###$' | Select-Object -First 1).LineNumber; if ($start) { [System.IO.File]::WriteAllLines($env:TMP_PS1, $f[$start..($f.Count-1)], [System.Text.UTF8Encoding]::new($true)) }"
 
 if not exist "%TMP_PS1%" (
-    powershell -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.', 'Error', 'OK', 'Error')"
+    "%PS_EXE%" -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.', 'Error', 'OK', 'Error')"
     exit /b 1
 )
 
 :: 4. Запуск графического (или тихого) скрипта без чёрной консоли
-powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$env:TMP_PS1) -WindowStyle Hidden"
+"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath $env:PS_EXE -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$env:TMP_PS1) -WindowStyle Hidden"
 exit /b
 
 ###PS_START###
@@ -60,7 +62,7 @@ $sysRoot        = if ($env:SystemRoot) { $env:SystemRoot } else { "$sysDrive\Win
 $progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\ProgramData" }
 Set-Location "$sysDrive\"
 
-$appVersion       = '1.2'
+$appVersion       = '1.3'
 $repoOwner        = 'HowToCode26'
 $repoName         = 'AutoDebloaterUI'
 $workDir          = Join-Path $progData 'AutoDebloaterUI'
@@ -132,10 +134,60 @@ $cliShutdown   = ($cliTokens -contains 'shutdown')
 $cliNoUpdate   = ($cliTokens -contains 'noupdate')
 $cliWinSxS     = ($cliTokens -contains 'winsxs')
 $cliRepair     = ($cliTokens -contains 'repair')
+$cliWallpaper  = ($cliTokens -contains 'wallpaper')
+$cliLatvian    = ($cliTokens -contains 'lv') -or ($cliTokens -contains 'latvian')
+$cliKbdReplace = ($cliTokens -contains 'kbdreplace')
+$cliKbdRaw     = ''
+foreach ($tk in $cliTokens) {
+    if ($tk -match '^kbd[:=](.+)$') { $cliKbdRaw = $matches[1].Trim() }
+}
 $cliPreset     = $null
 if ($cliTokens -contains 'full') { $cliPreset = 'full' }
 elseif ($cliTokens -contains 'clean') { $cliPreset = 'clean' }
 elseif (($cliTokens -contains 'safe') -or ($cliTokens -contains 'recommended')) { $cliPreset = 'safe' }
+
+
+# Каталог популярных раскладок клавиатуры (Windows KLID + Language Tag + InputMethodTip)
+$kbdCatalog = @(
+    @{ Id = 'lv-std';    Tag = 'lv-LV'; Klid = '00020426'; Tip = '0426:00020426'; Short = 'LV (Std)';    NameRU = 'Латышский (стандартный)';      NameEN = 'Latvian (Standard)' },
+    @{ Id = 'lv-qwerty'; Tag = 'lv-LV'; Klid = '00010426'; Tip = '0426:00010426'; Short = 'LV (QWERTY)'; NameRU = 'Латышский (QWERTY)';           NameEN = 'Latvian (QWERTY)' },
+    @{ Id = 'en-us';     Tag = 'en-US'; Klid = '00000409'; Tip = '0409:00000409'; Short = 'EN (US)';     NameRU = 'Английский (США)';             NameEN = 'English (US)' },
+    @{ Id = 'en-gb';     Tag = 'en-GB'; Klid = '00000809'; Tip = '0809:00000809'; Short = 'EN (UK)';     NameRU = 'Английский (Великобритания)';  NameEN = 'English (UK)' },
+    @{ Id = 'ru';        Tag = 'ru-RU'; Klid = '00000419'; Tip = '0419:00000419'; Short = 'RU';          NameRU = 'Русский';                      NameEN = 'Russian' },
+    @{ Id = 'lt';        Tag = 'lt-LT'; Klid = '00010427'; Tip = '0427:00010427'; Short = 'LT';          NameRU = 'Литовский';                    NameEN = 'Lithuanian' },
+    @{ Id = 'et';        Tag = 'et-EE'; Klid = '00000425'; Tip = '0425:00000425'; Short = 'ET';          NameRU = 'Эстонский';                    NameEN = 'Estonian' },
+    @{ Id = 'uk';        Tag = 'uk-UA'; Klid = '00020422'; Tip = '0422:00020422'; Short = 'UK';          NameRU = 'Украинский';                   NameEN = 'Ukrainian' },
+    @{ Id = 'de';        Tag = 'de-DE'; Klid = '00000407'; Tip = '0407:00000407'; Short = 'DE';          NameRU = 'Немецкий';                     NameEN = 'German' },
+    @{ Id = 'fr';        Tag = 'fr-FR'; Klid = '0000040C'; Tip = '040C:0000040C'; Short = 'FR';          NameRU = 'Французский';                  NameEN = 'French' },
+    @{ Id = 'es';        Tag = 'es-ES'; Klid = '0000040A'; Tip = '040A:0000040A'; Short = 'ES';          NameRU = 'Испанский';                    NameEN = 'Spanish' },
+    @{ Id = 'pl';        Tag = 'pl-PL'; Klid = '00000415'; Tip = '0415:00000415'; Short = 'PL';          NameRU = 'Польский';                     NameEN = 'Polish' },
+    @{ Id = 'it';        Tag = 'it-IT'; Klid = '00000410'; Tip = '0410:00000410'; Short = 'IT';          NameRU = 'Итальянский';                  NameEN = 'Italian' },
+    @{ Id = 'pt-br';     Tag = 'pt-BR'; Klid = '00000416'; Tip = '0416:00000416'; Short = 'PT (BR)';     NameRU = 'Португальский (Бразилия)';     NameEN = 'Portuguese (Brazil)' },
+    @{ Id = 'tr';        Tag = 'tr-TR'; Klid = '0000041F'; Tip = '041F:0000041F'; Short = 'TR';          NameRU = 'Турецкий (Q)';                 NameEN = 'Turkish (Q)' }
+)
+$kbdById = @{}
+foreach ($itemK in $kbdCatalog) { $kbdById[$itemK.Id] = $itemK }
+
+# Автоподбор стартового набора клавиатур по региону Windows (перекрывается settings.json и CLI)
+$regIso = try { [System.Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName.ToUpper() } catch { '' }
+$initKbdLayouts = switch ($regIso) {
+    'LV' { @('lv-std') }
+    'LT' { @('lt', 'en-us') }
+    'EE' { @('et', 'en-us') }
+    'RU' { @('en-us', 'ru') }
+    'UA' { @('en-us', 'uk') }
+    'DE' { @('de') }
+    'AT' { @('de') }
+    'FR' { @('fr') }
+    'ES' { @('es') }
+    'PL' { @('pl') }
+    'IT' { @('it') }
+    'BR' { @('pt-br') }
+    'TR' { @('tr') }
+    'GB' { @('en-gb') }
+    default { @('en-us') }
+}
+$initKbdDefault = $initKbdLayouts[0]
 
 # Автоопределение языка системы (RU для русской Windows, EN для всех остальных)
 $uiIso       = [System.Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName.ToLower()
@@ -317,7 +369,7 @@ $L = @{
         ChkRestartExp    = 'Перезапустить Проводник (explorer.exe) для немедленного применения настроек UI'
         TipRestartExp    = "Кратковременно перезапускает процесс explorer.exe после завершения работы, чтобы классическое меню ПКМ Windows 11, скрытие виджетов и настройки визуальных эффектов вступили в силу сразу без перезагрузки ПК.`n`nАвтоматически пропускается, если выбрана перезагрузка или выключение ПК."
         ChkAutoSaveLog   = 'Автосохранение лога в Logs\'
-        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.2_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
+        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.3_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
         PostActLabel     = 'После завершения:'
         PostActNone      = 'Ничего'
         PostActReboot    = 'Перезагрузить'
@@ -368,6 +420,27 @@ $L = @{
         LogAutoLogSkip   = '[INFO] Автосохранение лога пропущено (исходная папка недоступна для записи).'
         LogCacheWUOk     = '[OK] Локальный офлайн-кэш winutil.ps1 обновлён: {0}'
         LogCacheWUErr    = '[WARN] Ошибка скачивания офлайн-кэша winutil.ps1: {0}'
+        ChkDefaultWall   = 'Сбросить и закрепить стандартные обои Windows и экран блокировки (все профили)'
+        TipDefaultWall   = "Возвращает стандартные обои рабочего стола (img0.jpg) и экрана блокировки (img100.jpg) Windows и запрещает их смену для всех локальных, доменных и новых (Default) профилей:`n• очищает кэш старых обоев (TranscodedWallpaper / CachedFiles) в каждом профиле;`n• применяет политики рабочего стола (Policies\System\Wallpaper, NoChangingWallPaper);`n• закрепляет экран блокировки через HKLM Policies\Personalization + PersonalizationCSP и отключает Spotlight.`n`nПо умолчанию снято — удобно для школьных и офисных ПК."
+        ChkKeyboard      = 'Настроить языки клавиатуры и раскладку по умолчанию (все профили)'
+        TipKeyboard      = "Для всех локальных, доменных и новых (Default) профилей (плюс экран входа):`n• добавляет выбранные языки клавиатуры из выпадающего списка, если их ещё нет;`n• делает выбранный язык раскладкой №1 и методом ввода по умолчанию (Preload, User Profile\Languages, InputMethodOverride);`n• опция «Только выбранные» дополнительно удаляет лишние раскладки, добавленные пользователями.`n`nПо умолчанию снято — отметьте, чтобы открыть выбор языков."
+        KbdMultiFmt      = 'Языки: {0} ▾'
+        KbdDefaultFmt    = 'По умолчанию: {0} ▾'
+        KbdMultiTitle    = 'Выберите один или несколько языков:'
+        KbdDefTitle      = 'Язык клавиатуры по умолчанию:'
+        KbdPopupDone     = 'Готово'
+        ChkKbdReplace    = 'Только выбранные'
+        TipKbdReplace    = "Если отмечено — удаляет из профилей все остальные раскладки, оставляя строго выбранный набор (удобно для школьных и общих ПК).`nЕсли снято — просто добавляет выбранные языки и ставит основной первым, сохраняя остальные."
+        LogWallSysOk     = '[2/3] Политики стандартного экрана блокировки (HKLM + CSP): записано {0}/{1}, [VERIFIED] {2}/{1}'
+        LogWallSysWarn   = '[2/3] [WARN] Политики экрана блокировки: записано {0}/{1}, [VERIFIED] {2}/{1}'
+        LogKbdDefOk      = '[2/3] Экран входа (.DEFAULT): раскладка по умолчанию установлена на {0} [{1}].'
+        LogProfWallOk    = '     [OK] [{0}] обои Windows сброшены и закреплены ({1}/{2})'
+        LogProfWallWarn  = '     [WARN] [{0}] обои Windows: подтверждено {1}/{2}'
+        LogProfKbdOk     = '     [OK] [{0}] клавиатура: по умолчанию {1} [{2}] | набор: {3} [VERIFIED]'
+        LogProfKbdWarn   = '     [WARN] [{0}] клавиатура: не все параметры подтвердились ({1})'
+        TipWarnCount     = 'Количество предупреждений [WARN] в текущем логе (подсвечены жёлтым)'
+        TipErrCount      = 'Количество ошибок [ERROR] в текущем логе (подсвечены красным)'
+        LogAuditWallKbd  = '[Аудит] Политики экрана блокировки: {0}/8 | Раскладка входа (.DEFAULT): {1}'
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -529,7 +602,7 @@ $L = @{
         ChkRestartExp    = 'Restart Windows Explorer (explorer.exe) to apply UI tweaks immediately'
         TipRestartExp    = "Briefly restarts explorer.exe after completion so Windows 11 classic context menu, hidden Widgets, and visual tweaks take effect immediately without rebooting.`n`nAutomatically skipped if Reboot or Shutdown is selected."
         ChkAutoSaveLog   = 'Auto-save log to Logs\'
-        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.2_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
+        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.3_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
         PostActLabel     = 'After completion:'
         PostActNone      = 'None'
         PostActReboot    = 'Reboot'
@@ -580,6 +653,27 @@ $L = @{
         LogAutoLogSkip   = '[INFO] Auto-save log skipped (launch folder not writable).'
         LogCacheWUOk     = '[OK] Offline winutil.ps1 cache updated: {0}'
         LogCacheWUErr    = '[WARN] Failed to download offline winutil.ps1: {0}'
+        ChkDefaultWall   = 'Reset & lock default Windows desktop and lock screen wallpapers (all profiles)'
+        TipDefaultWall   = "Resets Desktop (img0.jpg) and Lock Screen (img100.jpg) wallpapers to Windows defaults and locks them against changes across all local, domain, and Default profiles:`n• clears cached user wallpapers (TranscodedWallpaper / CachedFiles);`n• sets per-user wallpaper policies (Policies\System\Wallpaper, NoChangingWallPaper);`n• locks Lock Screen via HKLM Policies\Personalization + PersonalizationCSP and disables Spotlight.`n`nUnchecked by default — ideal for school and shared workstations."
+        ChkKeyboard      = 'Configure keyboard languages & default layout (all profiles)'
+        TipKeyboard      = "Across all local, domain, and Default profiles (plus Welcome screen):`n• adds the selected keyboard layouts from the dropdown if not already installed;`n• promotes the chosen default layout to #1 and sets InputMethodOverride (Preload, User Profile\Languages);`n• optional 'Selected only' mode removes any other unselected layouts added by users.`n`nUnchecked by default — check to open the language selector."
+        KbdMultiFmt      = 'Languages: {0} ▾'
+        KbdDefaultFmt    = 'Default: {0} ▾'
+        KbdMultiTitle    = 'Select one or more keyboard layouts:'
+        KbdDefTitle      = 'Default keyboard layout:'
+        KbdPopupDone     = 'Done'
+        ChkKbdReplace    = 'Selected only'
+        TipKbdReplace    = "When checked, removes any other layouts from profiles and keeps strictly the selected set (ideal for school & shared PCs).`nWhen unchecked, adds the selected layouts and sets the default #1 while preserving other existing languages."
+        LogWallSysOk     = '[2/3] Default Lock Screen policies (HKLM + CSP): written {0}/{1}, [VERIFIED] {2}/{1}'
+        LogWallSysWarn   = '[2/3] [WARN] Default Lock Screen policies: written {0}/{1}, [VERIFIED] {2}/{1}'
+        LogKbdDefOk      = '[2/3] Welcome screen (.DEFAULT): default keyboard set to {0} [{1}].'
+        LogProfWallOk    = '     [OK] [{0}] default Windows wallpaper reset & locked ({1}/{2})'
+        LogProfWallWarn  = '     [WARN] [{0}] default Windows wallpaper: verified {1}/{2}'
+        LogProfKbdOk     = '     [OK] [{0}] keyboard: default {1} [{2}] | set: {3} [VERIFIED]'
+        LogProfKbdWarn   = '     [WARN] [{0}] keyboard: partial verification ({1})'
+        TipWarnCount     = 'Number of [WARN] warnings in the current log (highlighted in yellow)'
+        TipErrCount      = 'Number of [ERROR] errors in the current log (highlighted in red)'
+        LogAuditWallKbd  = '[Audit] Lock Screen policies: {0}/8 | Welcome keyboard (.DEFAULT): {1}'
     }
 }
 
@@ -617,6 +711,15 @@ public static class AutoDebloaterNative {
         fw.dwTimeout = 0;
         FlashWindowEx(ref fw);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
+
+    public static void SetWallpaper(string path) {
+        if (string.IsNullOrEmpty(path)) return;
+        SystemParametersInfoW(0x0014, 0, path, 3); // SPI_SETDESKWALLPAPER | SPIF_UPDATEINIFILE | SPIF_SENDCHANGE
+    }
 }
 '@ -ErrorAction Stop
     }
@@ -648,7 +751,7 @@ $sync = [hashtable]::Synchronized(@{
     Lang               = $initialLang
     Dict               = $L
     LogQueue           = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
-    LogAll             = [System.Collections.Generic.List[string]]::new()
+    LogAll             = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
     Progress           = 0
     StatusKey          = if ($hasSavedSettings) { 'StLoadedSettings' } else { 'StReady' }
     StatusArgs         = @()
@@ -684,8 +787,14 @@ $sync = [hashtable]::Synchronized(@{
     OptWinSxS          = $false
     OptNetPrint        = $false
     OptSfcDism         = $false
-    OptRestartExplorer = $false
-    OptAutoSaveLog     = $true
+    KbdCatalog          = $kbdCatalog
+    OptDefaultWallpaper = $false
+    OptKeyboard         = $false
+    KbdLayouts          = @($initKbdLayouts)
+    KbdDefault          = $initKbdDefault
+    OptKbdReplace       = $false
+    OptRestartExplorer  = $false
+    OptAutoSaveLog      = $true
     PostAction         = 'none'
     OptShutdown        = $false
     LogFilter          = 'all'
@@ -694,9 +803,30 @@ $sync = [hashtable]::Synchronized(@{
 
 # Применяем сохранённые настройки из settings.json (полная обратная совместимость с v1.1!)
 if ($savedSettings) {
-    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptHiber','OptProfiles','OptVisuals','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
+    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptHiber','OptProfiles','OptVisuals','OptDefaultWallpaper','OptKeyboard','OptKbdReplace','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
     foreach ($n in $optNames) {
         if ($null -ne $savedSettings.$n) { $sync[$n] = [bool]$savedSettings.$n }
+    }
+    if ($savedSettings.KbdLayouts) {
+        $validL = [System.Collections.Generic.List[string]]::new()
+        foreach ($lid in @($savedSettings.KbdLayouts)) {
+            $ls = "$lid".Trim().ToLower()
+            if ($kbdById.ContainsKey($ls) -and (-not $validL.Contains($ls))) { $validL.Add($ls) }
+        }
+        if ($validL.Count -gt 0) { $sync.KbdLayouts = $validL.ToArray() }
+    }
+    if ($savedSettings.KbdDefault -and $kbdById.ContainsKey("$($savedSettings.KbdDefault)".Trim().ToLower())) {
+        $defCand = "$($savedSettings.KbdDefault)".Trim().ToLower()
+        if ($sync.KbdLayouts -notcontains $defCand) { $sync.KbdLayouts = @($defCand) + @($sync.KbdLayouts) }
+        $sync.KbdDefault = $defCand
+    } elseif ($sync.KbdLayouts.Count -gt 0 -and ($sync.KbdLayouts -notcontains $sync.KbdDefault)) {
+        $sync.KbdDefault = $sync.KbdLayouts[0]
+    }
+    # Обратная совместимость со старым полем OptLatvianKbd
+    if (($null -eq $savedSettings.OptKeyboard) -and ($null -ne $savedSettings.OptLatvianKbd) -and ([bool]$savedSettings.OptLatvianKbd)) {
+        $sync.OptKeyboard = $true
+        $sync.KbdLayouts  = @('lv-std')
+        $sync.KbdDefault  = 'lv-std'
     }
     if ($savedSettings.PostAction -and ($savedSettings.PostAction -in @('none', 'reboot', 'shutdown'))) {
         $sync.PostAction  = [string]$savedSettings.PostAction
@@ -717,6 +847,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $false; $sync.OptProfiles = $true; $sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $false
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
         'full' {
@@ -724,6 +855,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $true;  $sync.OptProfiles = $true; $sync.OptVisuals  = $true;  $sync.OptBrowsers    = $true
             $sync.OptHistory = $true;  $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
             $sync.PostAction = 'shutdown'; $sync.OptShutdown = $true
         }
         'clean' {
@@ -731,6 +863,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $false; $sync.OptProfiles = $false;$sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
     }
@@ -738,8 +871,29 @@ function Set-SyncPreset([string]$mode) {
 
 # CLI-переопределения поверх дефолтов / settings.json
 if ($cliPreset)     { Set-SyncPreset $cliPreset }
-if ($cliWinSxS)     { $sync.OptWinSxS   = $true }
-if ($cliRepair)     { $sync.OptSfcDism  = $true }
+if ($cliWinSxS)     { $sync.OptWinSxS           = $true }
+if ($cliRepair)     { $sync.OptSfcDism          = $true }
+if ($cliWallpaper)  { $sync.OptDefaultWallpaper = $true }
+if ($cliLatvian) {
+    $sync.OptKeyboard = $true
+    $sync.KbdLayouts  = @('lv-std')
+    $sync.KbdDefault  = 'lv-std'
+}
+if ($cliKbdRaw) {
+    $parsedIds = [System.Collections.Generic.List[string]]::new()
+    foreach ($tok in ($cliKbdRaw -split '[,;+]')) {
+        $tid = $tok.Trim().ToLower()
+        if ($tid -eq 'lv') { $tid = 'lv-std' }
+        elseif ($tid -eq 'en') { $tid = 'en-us' }
+        if ($kbdById.ContainsKey($tid) -and (-not $parsedIds.Contains($tid))) { $parsedIds.Add($tid) }
+    }
+    if ($parsedIds.Count -gt 0) {
+        $sync.OptKeyboard = $true
+        $sync.KbdLayouts  = $parsedIds.ToArray()
+        $sync.KbdDefault  = $parsedIds[0]
+    }
+}
+if ($cliKbdReplace) { $sync.OptKbdReplace = $true }
 if ($cliReboot)     { $sync.PostAction  = 'reboot';   $sync.OptShutdown = $false }
 if ($cliShutdown)   { $sync.PostAction  = 'shutdown'; $sync.OptShutdown = $true }
 if ($cliNoShutdown) { $sync.PostAction  = 'none';     $sync.OptShutdown = $false }
@@ -771,7 +925,7 @@ $workerScript = {
         $line = "[$ts] $msg"
         $isSummary = (-not $IsVerbose) -and ($msg -match '^===|^---|^\[\d/\d\]|\[VERIFIED\]|\[OK\]|\[WARN\]|\[ERROR\]|\[SKIP\]|\[Audit\]|\[Аудит\]|\[UPDATE\]|\[CANCEL\]|\[INFO\]|^Done!|^Готово!')
         $sync.LogQueue.Enqueue([pscustomobject]@{ Text = $line; Verbose = $IsVerbose; Summary = $isSummary })
-        $sync.LogAll.Add($line)
+        $sync.LogAll.Enqueue($line)
     }
 
     function Format-DurationText([int]$TotalSec) {
@@ -795,40 +949,147 @@ $workerScript = {
         return $false
     }
 
-    function Convert-RegToPsPath([string]$RegPath) {
-        if ($RegPath -like 'HKLM\*') { return 'Registry::HKEY_LOCAL_MACHINE\' + $RegPath.Substring(5) }
-        if ($RegPath -like 'HKU\*')  { return 'Registry::HKEY_USERS\' + $RegPath.Substring(4) }
-        if ($RegPath -like 'HKCU\*') { return 'Registry::HKEY_CURRENT_USER\' + $RegPath.Substring(5) }
+    function Convert-RegToDotNetPath([string]$RegPath) {
+        if ($RegPath -like 'HKLM\*') { return 'HKEY_LOCAL_MACHINE\' + $RegPath.Substring(5) }
+        if ($RegPath -like 'HKU\*')  { return 'HKEY_USERS\' + $RegPath.Substring(4) }
+        if ($RegPath -like 'HKCU\*') { return 'HKEY_CURRENT_USER\' + $RegPath.Substring(5) }
         return $RegPath
     }
 
+    function Open-DotNetRegKey {
+        param([string]$RegPath, [bool]$Writable = $false, [bool]$Create = $false)
+        $base = $null
+        $sub  = ''
+        if ($RegPath -like 'HKLM\*') {
+            $base = [Microsoft.Win32.Registry]::LocalMachine
+            $sub  = $RegPath.Substring(5)
+        } elseif ($RegPath -like 'HKU\*') {
+            $base = [Microsoft.Win32.Registry]::Users
+            $sub  = $RegPath.Substring(4)
+        } elseif ($RegPath -like 'HKCU\*') {
+            $base = [Microsoft.Win32.Registry]::CurrentUser
+            $sub  = $RegPath.Substring(5)
+        } else {
+            return $null
+        }
+        try {
+            if ($Create) { return $base.CreateSubKey($sub) }
+            return $base.OpenSubKey($sub, $Writable)
+        } catch {
+            return $null
+        }
+    }
+
     function Set-RegVal {
-        param([string]$RegPath, [string]$Name, [string]$Value, [string]$Type = 'REG_DWORD')
-        reg add "$RegPath" /v "$Name" /t "$Type" /d "$Value" /f >$null 2>&1
-        return ($LASTEXITCODE -eq 0)
+        param([string]$RegPath, [string]$Name, [object]$Value, [string]$Type = 'REG_DWORD')
+        try {
+            $dnPath = Convert-RegToDotNetPath $RegPath
+            switch ($Type) {
+                'REG_DWORD' {
+                    [Microsoft.Win32.Registry]::SetValue($dnPath, $Name, [int]$Value, [Microsoft.Win32.RegistryValueKind]::DWord)
+                }
+                'REG_MULTI_SZ' {
+                    [Microsoft.Win32.Registry]::SetValue($dnPath, $Name, [string[]]$Value, [Microsoft.Win32.RegistryValueKind]::MultiString)
+                }
+                default {
+                    [Microsoft.Win32.Registry]::SetValue($dnPath, $Name, [string]$Value, [Microsoft.Win32.RegistryValueKind]::String)
+                }
+            }
+            return $true
+        } catch {
+            return $false
+        }
     }
 
     function Test-RegVal {
         param([string]$RegPath, [string]$Name, [string]$Expected)
         try {
-            $psPath = Convert-RegToPsPath $RegPath
-            if (-not (Test-Path -LiteralPath $psPath)) { return $false }
-            $item = Get-ItemProperty -LiteralPath $psPath -Name $Name -ErrorAction Stop
-            return ("$($item.$Name)" -eq "$Expected")
+            $dnPath = Convert-RegToDotNetPath $RegPath
+            $val    = [Microsoft.Win32.Registry]::GetValue($dnPath, $Name, $null)
+            if ($null -eq $val) { return $false }
+            return ("$val" -eq "$Expected")
         } catch {
             return $false
         }
     }
 
+    function Get-RegValueNames([string]$RegPath) {
+        $k = Open-DotNetRegKey -RegPath $RegPath -Writable $false -Create $false
+        if (-not $k) { return @() }
+        try {
+            return @($k.GetValueNames())
+        } catch {
+            return @()
+        } finally {
+            $k.Close()
+            $k.Dispose()
+        }
+    }
+
+    function Get-RegValueRaw([string]$RegPath, [string]$Name) {
+        try {
+            $dnPath = Convert-RegToDotNetPath $RegPath
+            return [Microsoft.Win32.Registry]::GetValue($dnPath, $Name, $null)
+        } catch {
+            return $null
+        }
+    }
+
+    function Remove-RegVal([string]$RegPath, [string]$Name) {
+        $k = Open-DotNetRegKey -RegPath $RegPath -Writable $true -Create $false
+        if (-not $k) { return $false }
+        try {
+            $k.DeleteValue($Name, $false)
+            return $true
+        } catch {
+            return $false
+        } finally {
+            $k.Close()
+            $k.Dispose()
+        }
+    }
+
+    function Ensure-RegKey([string]$RegPath) {
+        $k = Open-DotNetRegKey -RegPath $RegPath -Writable $true -Create $true
+        if ($k) { $k.Close(); $k.Dispose(); return $true }
+        return $false
+    }
+
     function Test-Win11ClassicMenu([string]$RegRoot) {
         try {
-            $psPath = Convert-RegToPsPath "$RegRoot\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-            if (-not (Test-Path -LiteralPath $psPath)) { return $false }
-            $val = (Get-Item -LiteralPath $psPath -ErrorAction Stop).GetValue('')
+            $dnPath = Convert-RegToDotNetPath "$RegRoot\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+            $val    = [Microsoft.Win32.Registry]::GetValue($dnPath, '', $null)
             return ($null -ne $val -and "$val" -eq '')
         } catch {
             return $false
         }
+    }
+
+    function Remove-DirFast([string]$DirPath) {
+        if (-not $DirPath -or -not [System.IO.Directory]::Exists($DirPath)) { return }
+        try {
+            [System.IO.Directory]::Delete($DirPath, $true)
+            return
+        } catch {}
+        try {
+            Remove-Item -LiteralPath $DirPath -Recurse -Force -ErrorAction SilentlyContinue
+        } catch {}
+    }
+
+    function Clear-DirContentsFast([string]$DirPath) {
+        if (-not $DirPath -or -not [System.IO.Directory]::Exists($DirPath)) { return }
+        try {
+            foreach ($entry in [System.IO.Directory]::EnumerateFileSystemEntries($DirPath)) {
+                try {
+                    if ([System.IO.Directory]::Exists($entry)) {
+                        Remove-DirFast $entry
+                    } else {
+                        [System.IO.File]::SetAttributes($entry, [System.IO.FileAttributes]::Normal)
+                        [System.IO.File]::Delete($entry)
+                    }
+                } catch {}
+            }
+        } catch {}
     }
 
     function Test-WebAvailable([string]$Url) {
@@ -854,8 +1115,8 @@ $workerScript = {
             sc.exe stop $SvcName >$null 2>&1
             $waited = 0
             while ($waited -lt $MaxSeconds) {
-                Start-Sleep -Milliseconds 500
-                $waited += 0.5
+                Start-Sleep -Milliseconds 400
+                $waited += 0.4
                 $svc.Refresh()
                 if ($svc.Status -eq 'Stopped') { break }
             }
@@ -865,19 +1126,22 @@ $workerScript = {
     }
 
     function Get-TargetUserProfiles {
-        $plReg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue
-        $profDir = if ($plReg -and $plReg.ProfilesDirectory) { [Environment]::ExpandEnvironmentVariables($plReg.ProfilesDirectory) } else { "$($sync.SysDrive)\Users" }
-        $defDir  = if ($plReg -and $plReg.Default) { [Environment]::ExpandEnvironmentVariables($plReg.Default) } else { Join-Path $profDir 'Default' }
+        $plPath  = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+        $profDir = Get-RegValueRaw $plPath 'ProfilesDirectory'
+        if ($profDir) { $profDir = [Environment]::ExpandEnvironmentVariables("$profDir") } else { $profDir = "$($sync.SysDrive)\Users" }
+        $defDir  = Get-RegValueRaw $plPath 'Default'
+        if ($defDir) { $defDir = [Environment]::ExpandEnvironmentVariables("$defDir") } else { $defDir = Join-Path $profDir 'Default' }
 
-        $excluded = @('public', 'all users', 'default user', 'defaultuser0')
-        $seen     = @{}
-        $result   = [System.Collections.Generic.List[object]]::new()
+        $excluded  = @('public', 'all users', 'default user', 'defaultuser0')
+        $seen      = @{}
+        $sidByPath = @{}
+        $result    = [System.Collections.Generic.List[object]]::new()
 
         $addPath = {
             param([string]$FullPath)
             if (-not $FullPath) { return }
             $cleanPath = $FullPath.TrimEnd('\')
-            if (-not (Test-Path -LiteralPath $cleanPath -PathType Container)) { return }
+            if (-not [System.IO.Directory]::Exists($cleanPath)) { return }
             $name = Split-Path -Leaf $cleanPath
             $low  = $name.ToLower()
             if ($excluded -contains $low) { return }
@@ -889,31 +1153,58 @@ $workerScript = {
             }
         }
 
-        # Профили из WMI (корректно подхватывает перенесённые профили на других дисках)
-        $cimAll = Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue
-        foreach ($cp in $cimAll) {
-            if ($cp.Special) { continue }
-            if ($cp.LocalPath) { & $addPath $cp.LocalPath }
+        # Быстрое и WMI-независимое чтение ProfileList из реестра (<2 мс, O(1) карта Path -> SID)
+        $plKey = Open-DotNetRegKey -RegPath $plPath -Writable $false -Create $false
+        if ($plKey) {
+            try {
+                foreach ($sid in $plKey.GetSubKeyNames()) {
+                    if ($sid -notmatch '^S-1-5-21-') { continue }
+                    $sk = $plKey.OpenSubKey($sid, $false)
+                    if ($sk) {
+                        try {
+                            $pImg = $sk.GetValue('ProfileImagePath')
+                            if ($pImg) {
+                                $expPath = [Environment]::ExpandEnvironmentVariables("$pImg").TrimEnd('\')
+                                $sidByPath[$expPath.ToLower()] = $sid
+                                & $addPath $expPath
+                            }
+                        } finally {
+                            $sk.Close()
+                            $sk.Dispose()
+                        }
+                    }
+                }
+            } finally {
+                $plKey.Close()
+                $plKey.Dispose()
+            }
         }
-        # Профили из ProfilesDirectory + шаблон Default
-        if (Test-Path -LiteralPath $profDir) {
-            Get-ChildItem -LiteralPath $profDir -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
-                & $addPath $_.FullName
+
+        # Дополняем профилями из ProfilesDirectory + шаблон Default
+        if ([System.IO.Directory]::Exists($profDir)) {
+            foreach ($dirPath in [System.IO.Directory]::GetDirectories($profDir)) {
+                & $addPath $dirPath
             }
         }
         & $addPath $defDir
 
-        return @{ Profiles = $result.ToArray(); Cim = $cimAll }
+        return @{ Profiles = $result.ToArray(); SidByPath = $sidByPath }
     }
 
     function Mount-ProfileHive {
-        param($Profile, $CimProfiles)
+        param($Profile, $SidByPath)
         $ntuser = Join-Path $Profile.FullName 'NTUSER.DAT'
-        if (-not (Test-Path -LiteralPath $ntuser)) { return $null }
+        if (-not [System.IO.File]::Exists($ntuser)) { return $null }
 
-        $matchedCim = $CimProfiles | Where-Object { $_.LocalPath -and ($_.LocalPath.TrimEnd('\') -ieq $Profile.FullName.TrimEnd('\')) } | Select-Object -First 1
-        if ($matchedCim -and $matchedCim.SID -and (Test-Path -LiteralPath "Registry::HKEY_USERS\$($matchedCim.SID)")) {
-            return @{ Root = "HKU\$($matchedCim.SID)"; Loaded = $false; HiveName = $null }
+        $pathKey = $Profile.FullName.TrimEnd('\').ToLower()
+        if ($SidByPath -and $SidByPath.ContainsKey($pathKey)) {
+            $sid = $SidByPath[$pathKey]
+            $kTest = Open-DotNetRegKey -RegPath "HKU\$sid" -Writable $false -Create $false
+            if ($kTest) {
+                $kTest.Close()
+                $kTest.Dispose()
+                return @{ Root = "HKU\$sid"; Loaded = $false; HiveName = $null }
+            }
         }
 
         $safeName = $Profile.Name -replace '[^a-zA-Z0-9]', '_'
@@ -923,17 +1214,20 @@ $workerScript = {
             if ($LASTEXITCODE -eq 0) {
                 return @{ Root = "HKU\$hiveName"; Loaded = $true; HiveName = $hiveName }
             }
-            if ($attempt -lt 3) { Start-Sleep -Seconds 1 }
+            if ($attempt -lt 3) { Start-Sleep -Milliseconds 700 }
         }
         return $null
     }
 
     function Dismount-ProfileHive($HiveInfo) {
         if ($HiveInfo -and $HiveInfo.Loaded -and $HiveInfo.HiveName) {
-            [gc]::Collect()
-            [gc]::WaitForPendingFinalizers()
-            Start-Sleep -Milliseconds 300
-            reg unload "HKU\$($HiveInfo.HiveName)" >$null 2>&1
+            foreach ($delayMs in @(100, 300, 600)) {
+                [gc]::Collect()
+                [gc]::WaitForPendingFinalizers()
+                Start-Sleep -Milliseconds $delayMs
+                reg unload "HKU\$($HiveInfo.HiveName)" >$null 2>&1
+                if ($LASTEXITCODE -eq 0) { break }
+            }
         }
     }
 
@@ -958,7 +1252,8 @@ $workerScript = {
                 if ($line) {
                     $clean = ($line -replace "`0", '').Trim()
                     if ($clean -and $clean -notmatch '^\[=+.*%\]$') {
-                        $isImportantExt = ($clean -match '\[ERROR\]|\[WARN\]|===|Finished with|Tweaks\s+\d+\s+item')
+                        $isBenignNoise  = ($clean -match 'leaving it unchanged\.?$|^\[\d{4}-\d{2}-\d{2}.*\]\s+\[ERROR\]\s+\[Tweaks\]\s+(at |type System\.)')
+                        $isImportantExt = (-not $isBenignNoise) -and ($clean -match '\[ERROR\]|\[WARN\]|===|Finished with|Tweaks\s+\d+\s+item')
                         Write-Log "  $clean" (-not $isImportantExt)
                     }
                 }
@@ -1018,6 +1313,238 @@ $workerScript = {
             $list.Add(@{ Path = "$RegRoot\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; Name = 'ShowCopilotButton'; Val = '0'; Type = 'REG_DWORD' })
         }
         return ,$list.ToArray()
+    }
+
+
+    function Get-DefaultWindowsImages {
+        $wallDir   = Join-Path $sync.SysRoot 'Web\Wallpaper\Windows'
+        $screenDir = Join-Path $sync.SysRoot 'Web\Screen'
+
+        $wallPath = Join-Path $wallDir 'img0.jpg'
+        if (-not (Test-Path -LiteralPath $wallPath)) {
+            $cand = Get-ChildItem -LiteralPath $wallDir -Filter 'img0.*' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($cand) { $wallPath = $cand.FullName }
+        }
+
+        $lockPath = Join-Path $screenDir 'img100.jpg'
+        if (-not (Test-Path -LiteralPath $lockPath)) {
+            $candL = Get-ChildItem -LiteralPath $screenDir -Filter 'img100.*' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($candL) { $lockPath = $candL.FullName } else { $lockPath = $wallPath }
+        }
+
+        return @{ Desktop = $wallPath; LockScreen = $lockPath }
+    }
+
+    function Get-OrderedSelectedKbdSpecs {
+        $byId = @{}
+        foreach ($c in $sync.KbdCatalog) { $byId[$c.Id] = $c }
+
+        $selIds = [System.Collections.Generic.List[string]]::new()
+        $defId  = "$($sync.KbdDefault)".Trim().ToLower()
+        if ($defId -and $byId.ContainsKey($defId)) { $selIds.Add($defId) }
+        foreach ($id in @($sync.KbdLayouts)) {
+            $lid = "$id".Trim().ToLower()
+            if ($lid -and $byId.ContainsKey($lid) -and (-not $selIds.Contains($lid))) {
+                $selIds.Add($lid)
+            }
+        }
+        if ($selIds.Count -eq 0) { $selIds.Add('en-us') }
+
+        $specs = [System.Collections.Generic.List[object]]::new()
+        foreach ($id in $selIds) { $specs.Add($byId[$id]) }
+        return ,$specs.ToArray()
+    }
+
+    function Set-PreloadKeyboardLayouts {
+        param([string]$RegRoot, [object[]]$OrderedSpecs, [bool]$ReplaceOthers)
+        $preloadReg = "$RegRoot\Keyboard Layout\Preload"
+        $subReg     = "$RegRoot\Keyboard Layout\Substitutes"
+        $defKlid    = $OrderedSpecs[0].Klid
+
+        $null = Ensure-RegKey $preloadReg
+
+        # Собираем подмены из Substitutes (и очищаем конфликтующие при ReplaceOthers)
+        $skipBaseKlids = @{}
+        $subNames = Get-RegValueNames $subReg
+        foreach ($vn in $subNames) {
+            $sv = "$(Get-RegValueRaw $subReg $vn)"
+            foreach ($sp in $OrderedSpecs) {
+                if ($sv -ieq $sp.Klid) { $skipBaseKlids[$vn.ToLower()] = $true }
+            }
+            if ($ReplaceOthers) {
+                $null = Remove-RegVal $subReg $vn
+            }
+        }
+
+        $existingOrdered = [System.Collections.Generic.List[string]]::new()
+        $numNames = @(Get-RegValueNames $preloadReg | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ })
+        foreach ($vn in $numNames) {
+            $val = "$(Get-RegValueRaw $preloadReg $vn)".Trim()
+            if ($val) { $existingOrdered.Add($val) }
+        }
+        foreach ($vn in $numNames) {
+            $null = Remove-RegVal $preloadReg $vn
+        }
+
+        $finalList = [System.Collections.Generic.List[string]]::new()
+        foreach ($sp in $OrderedSpecs) {
+            $dup = $false
+            foreach ($x in $finalList) { if ($x -ieq $sp.Klid) { $dup = $true; break } }
+            if (-not $dup) { $finalList.Add($sp.Klid) }
+        }
+        if (-not $ReplaceOthers) {
+            foreach ($code in $existingOrdered) {
+                if (-not $code) { continue }
+                if ($skipBaseKlids.ContainsKey($code.ToLower())) { continue }
+                $dup = $false
+                foreach ($x in $finalList) { if ($x -ieq $code) { $dup = $true; break } }
+                if (-not $dup) { $finalList.Add($code) }
+            }
+        }
+
+        $n = 1
+        foreach ($code in $finalList) {
+            $null = Set-RegVal $preloadReg "$n" $code 'REG_SZ'
+            $n++
+        }
+        return (Test-RegVal $preloadReg '1' $defKlid)
+    }
+
+    function Set-ProfileKeyboardLayouts {
+        param([string]$RegRoot, [object[]]$OrderedSpecs, [bool]$ReplaceOthers, [bool]$IsActiveCurrentUser)
+        $defSpec = $OrderedSpecs[0]
+        $fails   = [System.Collections.Generic.List[string]]::new()
+
+        # Группируем выбранные раскладки по Language Tag (сохраняя порядок: тег по умолчанию — первый)
+        $orderedTags = [System.Collections.Generic.List[string]]::new()
+        $tipsByTag   = @{}
+        foreach ($sp in $OrderedSpecs) {
+            if (-not $tipsByTag.ContainsKey($sp.Tag)) {
+                $orderedTags.Add($sp.Tag)
+                $tipsByTag[$sp.Tag] = [System.Collections.Generic.List[string]]::new()
+            }
+            if (-not $tipsByTag[$sp.Tag].Contains($sp.Tip)) {
+                $tipsByTag[$sp.Tag].Add($sp.Tip)
+            }
+        }
+
+        # 1. ПРАВИЛЬНЫЙ ПОРЯДОК: для текущего активного пользователя сначала применяем WinUserLanguageList API
+        # (читаем чистый список до правок реестра, чтобы Windows сразу обновила трей и не перетёрла Preload позже)
+        if ($IsActiveCurrentUser) {
+            try {
+                if (Get-Command Get-WinUserLanguageList -ErrorAction SilentlyContinue) {
+                    $curList = Get-WinUserLanguageList -ErrorAction Stop
+                    $newList = $null
+                    foreach ($tg in $orderedTags) {
+                        $tmpList = New-WinUserLanguageList -Language $tg
+                        $langObj = $tmpList[0]
+                        $langObj.InputMethodTips.Clear()
+                        foreach ($st in $tipsByTag[$tg]) { $langObj.InputMethodTips.Add($st) }
+                        if (-not $ReplaceOthers) {
+                            $curMatch = $curList | Where-Object { $_.LanguageTag -ieq $tg } | Select-Object -First 1
+                            if ($curMatch) {
+                                foreach ($ct in $curMatch.InputMethodTips) {
+                                    if ($langObj.InputMethodTips -notcontains $ct) { $langObj.InputMethodTips.Add($ct) }
+                                }
+                            }
+                        }
+                        if ($null -eq $newList) {
+                            $newList = $tmpList
+                        } else {
+                            $newList.Add($langObj)
+                        }
+                    }
+                    if (-not $ReplaceOthers) {
+                        foreach ($cl in $curList) {
+                            $already = $false
+                            foreach ($tg in $orderedTags) { if ($cl.LanguageTag -ieq $tg) { $already = $true; break } }
+                            if (-not $already) { $newList.Add($cl) }
+                        }
+                    }
+                    if ($newList) {
+                        Set-WinUserLanguageList -LanguageList $newList -Force -ErrorAction Stop
+                    }
+                }
+                if (Get-Command Set-WinDefaultInputMethodOverride -ErrorAction SilentlyContinue) {
+                    Set-WinDefaultInputMethodOverride -InputTip $defSpec.Tip -ErrorAction Stop
+                }
+            } catch {}
+        }
+
+        # 2. Keyboard Layout\Preload (ставит выбранные KLID первыми, раскладка по умолчанию = 1)
+        if (-not (Set-PreloadKeyboardLayouts -RegRoot $RegRoot -OrderedSpecs $OrderedSpecs -ReplaceOthers $ReplaceOthers)) {
+            $fails.Add('Preload')
+        }
+
+        # 3. Modern Windows 10/11 User Profile\Languages + per-tag subkeys + InputMethodOverride
+        $upReg = "$RegRoot\Control Panel\International\User Profile"
+        $null  = Ensure-RegKey $upReg
+
+        $existingLangs = @()
+        if (-not $ReplaceOthers) {
+            $rawL = Get-RegValueRaw $upReg 'Languages'
+            if ($rawL) { $existingLangs = @($rawL) }
+        }
+
+        $newLangs = [System.Collections.Generic.List[string]]::new()
+        foreach ($tg in $orderedTags) { $newLangs.Add($tg) }
+        if (-not $ReplaceOthers) {
+            foreach ($lg in $existingLangs) {
+                $lgClean = "$lg".Trim()
+                if (-not $lgClean) { continue }
+                $dup = $false
+                foreach ($ex in $newLangs) { if ($ex -ieq $lgClean) { $dup = $true; break } }
+                if (-not $dup) { $newLangs.Add($lgClean) }
+            }
+        }
+        if (-not (Set-RegVal $upReg 'Languages' $newLangs.ToArray() 'REG_MULTI_SZ')) {
+            $fails.Add('Languages')
+        }
+
+        # Подключи для каждого выбранного Language Tag (напр. lv-LV, en-US, ru-RU)
+        foreach ($tg in $orderedTags) {
+            $tgReg = "$upReg\$tg"
+            $null  = Ensure-RegKey $tgReg
+
+            $selTips   = $tipsByTag[$tg]
+            $otherTips = [System.Collections.Generic.List[string]]::new()
+            foreach ($vn in (Get-RegValueNames $tgReg)) {
+                if ($vn -match '^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$') {
+                    $inSel = $false
+                    foreach ($st in $selTips) { if ($st -ieq $vn) { $inSel = $true; break } }
+                    if (-not $inSel) { $otherTips.Add($vn) }
+                }
+            }
+
+            if ($ReplaceOthers) {
+                foreach ($ot in $otherTips) {
+                    $null = Remove-RegVal $tgReg $ot
+                }
+            }
+
+            $ord = 1
+            foreach ($st in $selTips) {
+                $null = Set-RegVal $tgReg $st "$ord" 'REG_DWORD'
+                $ord++
+            }
+            if (-not $ReplaceOthers) {
+                foreach ($ot in $otherTips) {
+                    $null = Set-RegVal $tgReg $ot "$ord" 'REG_DWORD'
+                    $ord++
+                }
+            }
+        }
+        if (-not (Test-RegVal "$upReg\$($defSpec.Tag)" $defSpec.Tip '1')) {
+            $fails.Add($defSpec.Tag)
+        }
+
+        # InputMethodOverride = раскладка по умолчанию
+        $null = Set-RegVal $upReg 'InputMethodOverride' $defSpec.Tip 'REG_SZ'
+        if (-not (Test-RegVal $upReg 'InputMethodOverride' $defSpec.Tip)) {
+            $fails.Add('InputMethodOverride')
+        }
+
+        return @{ Ok = ($fails.Count -eq 0); Failed = ($fails -join ', ') }
     }
 
     function Get-ProfileVisualSpecs([string]$RegRoot) {
@@ -1085,11 +1612,29 @@ $workerScript = {
             $sync.ProfilesDone  = 0
             Write-Log ([string]::Format((Get-Tr 'LogAuditProfHead'), $profiles.Count))
 
+            # 3b. Проверка политик экрана блокировки и раскладки экрана входа (.DEFAULT)
+            $auditImgs = Get-DefaultWindowsImages
+            $auditWallChecks = @(
+                @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'NoChangingLockScreen';            Val = '1' },
+                @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'NoLockScreenSlideshow';           Val = '1' },
+                @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'LockScreenImage';                 Val = $auditImgs.LockScreen },
+                @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'LockScreenOverlaysDisabled';      Val = '1' },
+                @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent';    Name = 'DisableWindowsSpotlightFeatures'; Val = '1' },
+                @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImageStatus';  Val = '1' },
+                @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImagePath';    Val = $auditImgs.LockScreen },
+                @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImageUrl';     Val = $auditImgs.LockScreen }
+            )
+            $awOk = 0
+            foreach ($aw in $auditWallChecks) { if (Test-RegVal $aw.Path $aw.Name $aw.Val) { $awOk++ } }
+            $defKbdCode = "$(Get-RegValueRaw 'HKU\.DEFAULT\Keyboard Layout\Preload' '1')".Trim()
+            if (-not $defKbdCode) { $defKbdCode = '—' }
+            Write-Log ([string]::Format((Get-Tr 'LogAuditWallKbd'), $awOk, $defKbdCode))
+
             $idx = 0
             foreach ($profile in $profiles) {
                 if (Test-Cancelled) { return }
                 $idx++
-                $hive = Mount-ProfileHive -Profile $profile -CimProfiles $profData.Cim
+                $hive = Mount-ProfileHive -Profile $profile -SidByPath $profData.SidByPath
                 if (-not $hive) {
                     Write-Log ([string]::Format((Get-Tr 'LogAuditProfLock'), $profile.Name))
                 } else {
@@ -1109,14 +1654,8 @@ $workerScript = {
                         }
 
                         $runBadNames = [System.Collections.Generic.List[string]]::new()
-                        $runEntries = reg query "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run" 2>$null
-                        if ($runEntries) {
-                            foreach ($line in $runEntries) {
-                                if ($line -match '^\s+(.+?)\s+REG_') {
-                                    $vName = $matches[1].Trim()
-                                    if ($vName -match 'OneDrive|Teams|MicrosoftEdgeAutoLaunch') { $runBadNames.Add($vName) }
-                                }
-                            }
+                        foreach ($vName in (Get-RegValueNames "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run")) {
+                            if ($vName -match 'OneDrive|Teams|MicrosoftEdgeAutoLaunch') { $runBadNames.Add($vName) }
                         }
                         $runSummary = if ($runBadNames.Count -gt 0) { "$($runBadNames.Count) ($($runBadNames -join ', '))" } else { '0' }
 
@@ -1180,6 +1719,9 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogWinCheckNet')
 
                 $onlineOk = Test-WebAvailable 'https://christitus.com/win'
+                if ($sync.OptProfiles) {
+                    Stop-Process -Name OneDrive -Force -ErrorAction SilentlyContinue
+                }
                 if ($onlineOk) {
                     if ($sync.HasConfig) {
                         Write-Log (Get-Tr 'LogWinAuto')
@@ -1189,8 +1731,7 @@ $workerScript = {
                         Write-Log (Get-Tr 'LogWinInter')
                         $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm 'https://christitus.com/win' | iex`"" -PassThru
                         $sync.ActiveProc = $proc
-                        $proc.WaitForExit()
-                        $sync.ActiveProc = $null
+                        try { $proc.WaitForExit() } finally { $sync.ActiveProc = $null }
                     }
                 } elseif ($sync.HasLocalWinUtil) {
                     Write-Log (Get-Tr 'LogWinOffline')
@@ -1200,8 +1741,7 @@ $workerScript = {
                     } else {
                         $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($sync.LocalWinUtilPath)`"" -PassThru
                         $sync.ActiveProc = $proc
-                        $proc.WaitForExit()
-                        $sync.ActiveProc = $null
+                        try { $proc.WaitForExit() } finally { $sync.ActiveProc = $null }
                     }
                 } else {
                     Write-Log (Get-Tr 'LogWinNoNet')
@@ -1267,7 +1807,7 @@ $workerScript = {
         if (Test-Cancelled) { return }
 
         # --- ЭТАП 2: Профили (адаптивный деблоат Win 10/11, визуал, Temp, браузеры, проверка записи) ---
-        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptBrowsers -or $sync.OptHistory) {
+        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptBrowsers -or $sync.OptHistory) {
             $sync.Step2      = 'run'
             $sync.StatusKey  = 'StStep2Scan'
             $sync.StatusArgs = @()
@@ -1280,6 +1820,47 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogStopApps')
                 Stop-Process -Name OneDrive, Teams, ms-teams, msedge -Force -ErrorAction SilentlyContinue
                 Start-Sleep -Milliseconds 500
+            }
+
+            $currentUserSid = ''
+            try { $currentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch {}
+
+            $defaultImgs = $null
+            if ($sync.OptDefaultWallpaper) {
+                $defaultImgs = Get-DefaultWindowsImages
+                $wallSysSpecs = @(
+                    @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'NoChangingLockScreen';         Val = '1';                     Type = 'REG_DWORD' },
+                    @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'NoLockScreenSlideshow';        Val = '1';                     Type = 'REG_DWORD' },
+                    @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'LockScreenImage';              Val = $defaultImgs.LockScreen; Type = 'REG_SZ'    },
+                    @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization'; Name = 'LockScreenOverlaysDisabled';   Val = '1';                     Type = 'REG_DWORD' },
+                    @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent';    Name = 'DisableWindowsSpotlightFeatures'; Val = '1';                  Type = 'REG_DWORD' },
+                    @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImageStatus'; Val = '1';                   Type = 'REG_DWORD' },
+                    @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImagePath';   Val = $defaultImgs.LockScreen; Type = 'REG_SZ'  },
+                    @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'; Name = 'LockScreenImageUrl';    Val = $defaultImgs.LockScreen; Type = 'REG_SZ'  }
+                )
+                $wsW = 0; $wsV = 0
+                foreach ($ws in $wallSysSpecs) {
+                    if (Set-RegVal $ws.Path $ws.Name $ws.Val $ws.Type) { $wsW++ }
+                    if (Test-RegVal $ws.Path $ws.Name $ws.Val) { $wsV++ }
+                }
+                if ($wsV -eq $wallSysSpecs.Count) {
+                    Write-Log ([string]::Format((Get-Tr 'LogWallSysOk'), $wsW, $wallSysSpecs.Count, $wsV))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogWallSysWarn'), $wsW, $wallSysSpecs.Count, $wsV))
+                }
+            }
+
+            $kbdOrderedSpecs = $null
+            $kbdSetLabel     = ''
+            $kbdDefName      = ''
+            if ($sync.OptKeyboard) {
+                $kbdOrderedSpecs = Get-OrderedSelectedKbdSpecs
+                $kbdDefSpec      = $kbdOrderedSpecs[0]
+                $kbdDefName      = if ($sync.Lang -eq 'RU') { $kbdDefSpec.NameRU } else { $kbdDefSpec.NameEN }
+                $kbdSetLabel     = ($kbdOrderedSpecs | ForEach-Object { $_.Short }) -join ', '
+                if (Set-PreloadKeyboardLayouts -RegRoot 'HKU\.DEFAULT' -OrderedSpecs $kbdOrderedSpecs -ReplaceOthers ([bool]$sync.OptKbdReplace)) {
+                    Write-Log ([string]::Format((Get-Tr 'LogKbdDefOk'), $kbdDefName, $kbdDefSpec.Klid))
+                }
             }
 
             $profData       = Get-TargetUserProfiles
@@ -1306,7 +1887,7 @@ $workerScript = {
                     if ($sync.OptBrowsers) {
                         $userTemp = Join-Path $profile.FullName 'AppData\Local\Temp'
                         if (Test-Path -LiteralPath $userTemp) {
-                            cmd /c "del /f /s /q `"$userTemp\*`" >nul 2>&1 & for /d %x in (`"$userTemp\*`") do @rd /s /q `"%x`" >nul 2>&1"
+                            Clear-DirContentsFast $userTemp
                         }
                     }
 
@@ -1322,7 +1903,7 @@ $workerScript = {
                         if ($sync.OptBrowsers) {
                             foreach ($rootCache in @('ShaderCache', 'GrShaderCache')) {
                                 $rcPath = Join-Path $bRoot $rootCache
-                                if (Test-Path -LiteralPath $rcPath) { cmd /c "rd /s /q `"$rcPath`"" >$null 2>&1 }
+                                Remove-DirFast $rcPath
                             }
                         }
                         $bProfiles = Get-ChildItem -LiteralPath $bRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' }
@@ -1330,7 +1911,7 @@ $workerScript = {
                             if ($sync.OptBrowsers) {
                                 foreach ($sub in $cacheSubDirs) {
                                     $target = Join-Path $bp.FullName $sub
-                                    if (Test-Path -LiteralPath $target) { cmd /c "rd /s /q `"$target`"" >$null 2>&1 }
+                                    Remove-DirFast $target
                                 }
                             }
                             if ($sync.OptHistory) {
@@ -1355,7 +1936,7 @@ $workerScript = {
                             foreach ($ot in $oTargets) {
                                 foreach ($sub in @('Cache', 'Code Cache', 'GPUCache', 'System Cache')) {
                                     $target = Join-Path $ot $sub
-                                    if (Test-Path -LiteralPath $target) { cmd /c "rd /s /q `"$target`"" >$null 2>&1 }
+                                    Remove-DirFast $target
                                 }
                             }
                         }
@@ -1366,7 +1947,7 @@ $workerScript = {
                             foreach ($ffp in $ffProfiles) {
                                 foreach ($sub in $ffCacheSubDirs) {
                                     $target = Join-Path $ffp.FullName $sub
-                                    if (Test-Path -LiteralPath $target) { cmd /c "rd /s /q `"$target`"" >$null 2>&1 }
+                                    Remove-DirFast $target
                                 }
                             }
                         }
@@ -1392,13 +1973,27 @@ $workerScript = {
                     }
                 }
 
-                # 2b. Твики реестра профиля + контрольная проверка чтения
-                if ($sync.OptProfiles -or $sync.OptVisuals) {
-                    $hive = Mount-ProfileHive -Profile $profile -CimProfiles $profData.Cim
+                # 2b. Очистка кэша обоев профиля (если включён сброс обоев)
+                if ($sync.OptDefaultWallpaper) {
+                    $themesDir = Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Windows\Themes'
+                    if (Test-Path -LiteralPath $themesDir) {
+                        $transcoded = Join-Path $themesDir 'TranscodedWallpaper'
+                        if (Test-Path -LiteralPath $transcoded) { Remove-Item -LiteralPath $transcoded -Force -ErrorAction SilentlyContinue }
+                        $cachedWall = Join-Path $themesDir 'CachedFiles'
+                        if (Test-Path -LiteralPath $cachedWall) {
+                            Clear-DirContentsFast $cachedWall
+                        }
+                    }
+                }
+
+                # 2c. Твики реестра профиля + обои + клавиатура + контрольная проверка чтения
+                if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard) {
+                    $hive = Mount-ProfileHive -Profile $profile -SidByPath $profData.SidByPath
                     if (-not $hive) {
                         Write-Log ([string]::Format((Get-Tr 'LogProfSkip'), $profile.Name))
                     } else {
                         try {
+                            $isCurrentActive = ($currentUserSid -and ($hive.Root -ieq "HKU\$currentUserSid"))
                             $okCount       = 0
                             $verifiedCount = 0
                             $expectedCount = 0
@@ -1415,22 +2010,14 @@ $workerScript = {
 
                                 if ($sync.IsWin11) {
                                     $expectedCount++
-                                    reg add "$($hive.Root)\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" /ve /t REG_SZ /f >$null 2>&1
-                                    if ($LASTEXITCODE -eq 0) { $okCount++ }
+                                    if (Set-RegVal "$($hive.Root)\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" '' '' 'REG_SZ') { $okCount++ }
                                     if (Test-Win11ClassicMenu $hive.Root) { $verifiedCount++ } else { $failedNames.Add('Win11ClassicMenu') }
                                 }
 
-                                $runKey     = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run"
-                                $runEntries = reg query "$runKey" 2>$null
-                                if ($runEntries) {
-                                    foreach ($line in $runEntries) {
-                                        if ($line -match '^\s+(.+?)\s+REG_') {
-                                            $valName = $matches[1].Trim()
-                                            if ($valName -match 'OneDrive|Teams|MicrosoftEdgeAutoLaunch') {
-                                                reg delete "$runKey" /v "$valName" /f >$null 2>&1
-                                                if ($LASTEXITCODE -eq 0) { $runCleaned++ }
-                                            }
-                                        }
+                                $runKey = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run"
+                                foreach ($valName in (Get-RegValueNames $runKey)) {
+                                    if ($valName -match 'OneDrive|Teams|MicrosoftEdgeAutoLaunch') {
+                                        if (Remove-RegVal $runKey $valName) { $runCleaned++ }
                                     }
                                 }
                             }
@@ -1444,11 +2031,52 @@ $workerScript = {
                                 }
                             }
 
-                            if ($verifiedCount -eq $expectedCount) {
-                                Write-Log ([string]::Format((Get-Tr 'LogProfOk'), $profile.Name, $okCount, $expectedCount, $verifiedCount, $runCleaned))
-                            } else {
-                                $failStr = $failedNames -join ', '
-                                Write-Log ([string]::Format((Get-Tr 'LogProfWarn'), $profile.Name, $okCount, $expectedCount, $verifiedCount, $runCleaned, $failStr))
+                            if ($expectedCount -gt 0) {
+                                if ($verifiedCount -eq $expectedCount) {
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfOk'), $profile.Name, $okCount, $expectedCount, $verifiedCount, $runCleaned))
+                                } else {
+                                    $failStr = $failedNames -join ', '
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfWarn'), $profile.Name, $okCount, $expectedCount, $verifiedCount, $runCleaned, $failStr))
+                                }
+                            }
+
+                            if ($sync.OptDefaultWallpaper -and $defaultImgs) {
+                                $wSpecs = @(
+                                    @{ Path = "$($hive.Root)\Control Panel\Desktop";                                           Name = 'WallPaper';                        Val = $defaultImgs.Desktop; Type = 'REG_SZ'    },
+                                    @{ Path = "$($hive.Root)\Control Panel\Desktop";                                           Name = 'WallpaperStyle';                   Val = '10';                 Type = 'REG_SZ'    },
+                                    @{ Path = "$($hive.Root)\Control Panel\Desktop";                                           Name = 'TileWallpaper';                    Val = '0';                  Type = 'REG_SZ'    },
+                                    @{ Path = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Policies\System";    Name = 'Wallpaper';                        Val = $defaultImgs.Desktop; Type = 'REG_SZ'    },
+                                    @{ Path = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Policies\System";    Name = 'WallpaperStyle';                   Val = '10';                 Type = 'REG_SZ'    },
+                                    @{ Path = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Policies\ActiveDesktop"; Name = 'NoChangingWallPaper';          Val = '1';                  Type = 'REG_DWORD' },
+                                    @{ Path = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name = 'RotatingLockScreenEnabled';     Val = '0';                  Type = 'REG_DWORD' },
+                                    @{ Path = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"; Name = 'RotatingLockScreenOverlayEnabled'; Val = '0';               Type = 'REG_DWORD' }
+                                )
+                                $wVer = 0
+                                foreach ($ws in $wSpecs) {
+                                    $null = Set-RegVal $ws.Path $ws.Name $ws.Val $ws.Type
+                                    if (Test-RegVal $ws.Path $ws.Name $ws.Val) { $wVer++ }
+                                }
+                                if ($isCurrentActive) {
+                                    try {
+                                        if ('AutoDebloaterNative' -as [type]) {
+                                            [AutoDebloaterNative]::SetWallpaper($defaultImgs.Desktop)
+                                        }
+                                    } catch {}
+                                }
+                                if ($wVer -eq $wSpecs.Count) {
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfWallOk'), $profile.Name, $wVer, $wSpecs.Count))
+                                } else {
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfWallWarn'), $profile.Name, $wVer, $wSpecs.Count))
+                                }
+                            }
+
+                            if ($sync.OptKeyboard -and $kbdOrderedSpecs) {
+                                $kRes = Set-ProfileKeyboardLayouts -RegRoot $hive.Root -OrderedSpecs $kbdOrderedSpecs -ReplaceOthers ([bool]$sync.OptKbdReplace) -IsActiveCurrentUser $isCurrentActive
+                                if ($kRes.Ok) {
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfKbdOk'), $profile.Name, $kbdDefName, $kbdOrderedSpecs[0].Tip, $kbdSetLabel))
+                                } else {
+                                    Write-Log ([string]::Format((Get-Tr 'LogProfKbdWarn'), $profile.Name, $kRes.Failed))
+                                }
                             }
                         } finally {
                             Dismount-ProfileHive $hive
@@ -1496,7 +2124,7 @@ $workerScript = {
 
                     $wuDir = Join-Path $sync.SysRoot 'SoftwareDistribution\Download'
                     if (Test-Path -LiteralPath $wuDir) {
-                        cmd /c "del /f /s /q `"$wuDir\*`" >nul 2>&1 & for /d %x in (`"$wuDir\*`") do @rd /s /q `"%x`" >nul 2>&1"
+                        Clear-DirContentsFast $wuDir
                     }
                 } finally {
                     foreach ($svcName in @('bits', 'wuauserv', 'UsoSvc')) {
@@ -1541,17 +2169,7 @@ $workerScript = {
                 $sync.Progress = 84
             }
 
-            if ($sync.OptWinSxS) {
-                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
-                $sync.StatusKey  = 'StWinSxS'
-                $sync.StatusArgs = @()
-                Write-Log (Get-Tr 'LogWinSxS')
-                $dismCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /StartComponentCleanup'
-                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
-                Write-Log ([string]::Format((Get-Tr 'LogWinSxSDone'), $dismCode))
-                $sync.Progress = 91
-            }
-
+            # Сначала восстановление целостности (RestoreHealth + SFC), и только потом очистка WinSxS
             if ($sync.OptSfcDism) {
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 $sync.StatusKey  = 'StSfcDism'
@@ -1560,10 +2178,22 @@ $workerScript = {
                 $hCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /RestoreHealth'
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogDismHealthOk'), $hCode))
-                $sync.Progress = 95
+                $sync.Progress = 89
                 $sCode = Invoke-ExternalLogged 'sfc.exe' '/scannow'
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogSfcOk'), $sCode))
+                $sync.Progress = 93
+            }
+
+            if ($sync.OptWinSxS) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                $sync.StatusKey  = 'StWinSxS'
+                $sync.StatusArgs = @()
+                Write-Log (Get-Tr 'LogWinSxS')
+                $dismCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /StartComponentCleanup'
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                Write-Log ([string]::Format((Get-Tr 'LogWinSxSDone'), $dismCode))
+                $sync.Progress = 97
             }
 
             if ($needExpRestart) {
@@ -1830,7 +2460,7 @@ if ($cliSilent) {
         $updInfo = & $updateCheckScript $repoOwner $repoName $appVersion
         if ($updInfo -and $updInfo.Available) {
             $tsUpd = (Get-Date).ToString('HH:mm:ss')
-            $sync.LogAll.Add("[$tsUpd] $([string]::Format($L[$sync.Lang].LogUpdAvail, $updInfo.Tag, $appVersion))")
+            $sync.LogAll.Enqueue("[$tsUpd] $([string]::Format($L[$sync.Lang].LogUpdAvail, $updInfo.Tag, $appVersion))")
         }
     }
 
@@ -1841,7 +2471,7 @@ if ($cliSilent) {
         try {
             $logsDir = Join-Path $srcPath 'Logs'
             if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
-            [System.IO.File]::WriteAllLines((Join-Path $logsDir $logFileName), $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            [System.IO.File]::WriteAllLines((Join-Path $logsDir $logFileName), $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
             $savedLog = $true
         } catch {}
     }
@@ -1849,7 +2479,7 @@ if ($cliSilent) {
         try {
             $fbDir = "$sysDrive\AutoDebloaterUI_Logs"
             if (-not (Test-Path -LiteralPath $fbDir)) { New-Item -ItemType Directory -Path $fbDir -Force | Out-Null }
-            [System.IO.File]::WriteAllLines((Join-Path $fbDir $logFileName), $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            [System.IO.File]::WriteAllLines((Join-Path $fbDir $logFileName), $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
         } catch {}
     }
 
@@ -2286,6 +2916,63 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                         <CheckBox x:Name="ChkHiber"       Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkProfiles"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkVisuals"     Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkDefaultWall" Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkKeyboard"    Style="{StaticResource ModernCheckBox}"/>
+                        <!-- Выпадающие меню выбора языков клавиатуры и раскладки по умолчанию -->
+                        <Border x:Name="KbdConfigPanel" Margin="26,2,6,4" Padding="8,6"
+                                Background="#141821" BorderBrush="#262D3B" BorderThickness="1" CornerRadius="6"
+                                Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Button x:Name="BtnKbdMulti" Grid.Column="0" Style="{StaticResource ToolChipButton}"
+                                        Content="Languages ▾" Padding="10,4" FontSize="11.5" Margin="0,0,8,0"
+                                        BorderBrush="#3B82F6" Background="#172033" Foreground="#E5E7EB"/>
+
+                                <Button x:Name="BtnKbdDefault" Grid.Column="1" Style="{StaticResource ToolChipButton}"
+                                        Content="Default ▾" Padding="10,4" FontSize="11.5" Margin="0,0,10,0"
+                                        BorderBrush="#22C55E" Background="#122B1E" Foreground="#86EFAC"/>
+
+                                <CheckBox x:Name="ChkKbdReplace" Grid.Column="3" Style="{StaticResource CompactCheckBox}"
+                                          VerticalAlignment="Center"/>
+
+                                <!-- Popup 1: Мультивыбор языков клавиатуры -->
+                                <Popup x:Name="KbdMultiPopup" PlacementTarget="{Binding ElementName=BtnKbdMulti}"
+                                       Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+                                    <Border Background="#181C24" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="7" Padding="10,8" Width="275">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtKbdMultiTitle" Text="Select languages:" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="#93C5FD" Margin="2,0,2,6"/>
+                                            <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                                                <StackPanel x:Name="KbdMultiListPanel"/>
+                                            </ScrollViewer>
+                                            <Border BorderBrush="#262D3B" BorderThickness="0,1,0,0" Margin="0,7,0,0" Padding="0,6,0,0">
+                                                <Button x:Name="BtnKbdMultiDone" Style="{StaticResource PresetButton}"
+                                                        Content="Done" HorizontalAlignment="Right" Padding="14,3"
+                                                        Background="#2563EB" BorderBrush="#3B82F6" Foreground="#FFFFFF"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+
+                                <!-- Popup 2: Выбор языка клавиатуры по умолчанию из выбранных -->
+                                <Popup x:Name="KbdDefPopup" PlacementTarget="{Binding ElementName=BtnKbdDefault}"
+                                       Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+                                    <Border Background="#181C24" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="7" Padding="10,8" MinWidth="240">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtKbdDefTitle" Text="Default layout:" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="#86EFAC" Margin="2,0,2,6"/>
+                                            <StackPanel x:Name="KbdDefListPanel"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
                         <CheckBox x:Name="ChkBrowsers"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkHistory"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkSysClean"    Style="{StaticResource ModernCheckBox}"/>
@@ -2346,7 +3033,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         <!-- Прогресс-бар -->
         <ProgressBar x:Name="PrgMain" Grid.Row="5" Style="{StaticResource ModernProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,7"/>
 
-        <!-- Живой лог с фильтром вывода -->
+        <!-- Живой цветной лог с фильтром вывода и счётчиками WARN / ERR -->
         <Border Grid.Row="6" Background="#0B0D12" BorderBrush="#2A2F3A" BorderThickness="1" CornerRadius="8" Padding="8,6,8,8">
             <Grid>
                 <Grid.RowDefinitions>
@@ -2357,6 +3044,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtLogFilterLabel" Text="Log:" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -2368,11 +3056,27 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                             </StackPanel>
                         </Border>
                     </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="WarnCountBadge" Background="#141821" BorderBrush="#242B38" BorderThickness="1"
+                                CornerRadius="4" Padding="7,2" Margin="0,0,5,0">
+                            <TextBlock x:Name="TxtWarnCount" Text="WARN: 0" FontFamily="Consolas" FontSize="10.5"
+                                       FontWeight="SemiBold" Foreground="#6B7280"/>
+                        </Border>
+                        <Border x:Name="ErrCountBadge" Background="#141821" BorderBrush="#242B38" BorderThickness="1"
+                                CornerRadius="4" Padding="7,2">
+                            <TextBlock x:Name="TxtErrCount" Text="ERR: 0" FontFamily="Consolas" FontSize="10.5"
+                                       FontWeight="SemiBold" Foreground="#6B7280"/>
+                        </Border>
+                    </StackPanel>
                 </Grid>
-                <TextBox x:Name="TxtLog" Grid.Row="1" Background="Transparent" BorderThickness="0"
-                         Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.5"
-                         IsReadOnly="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+                <RichTextBox x:Name="TxtLog" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                             Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.5"
+                             IsReadOnly="True" IsDocumentEnabled="False"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <RichTextBox.Document>
+                        <FlowDocument PagePadding="0"/>
+                    </RichTextBox.Document>
+                </RichTextBox>
             </Grid>
         </Border>
 
@@ -2409,7 +3113,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                 <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
                         Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
                         Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.2" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
+                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.3" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>
@@ -2457,6 +3161,19 @@ $chkProvisioned   = $window.FindName('ChkProvisioned')
 $chkHiber         = $window.FindName('ChkHiber')
 $chkProfiles      = $window.FindName('ChkProfiles')
 $chkVisuals       = $window.FindName('ChkVisuals')
+$chkDefaultWall   = $window.FindName('ChkDefaultWall')
+$chkKeyboard      = $window.FindName('ChkKeyboard')
+$kbdConfigPanel   = $window.FindName('KbdConfigPanel')
+$btnKbdMulti      = $window.FindName('BtnKbdMulti')
+$btnKbdDefault    = $window.FindName('BtnKbdDefault')
+$chkKbdReplace    = $window.FindName('ChkKbdReplace')
+$kbdMultiPopup    = $window.FindName('KbdMultiPopup')
+$txtKbdMultiTitle = $window.FindName('TxtKbdMultiTitle')
+$kbdMultiList     = $window.FindName('KbdMultiListPanel')
+$btnKbdMultiDone  = $window.FindName('BtnKbdMultiDone')
+$kbdDefPopup      = $window.FindName('KbdDefPopup')
+$txtKbdDefTitle   = $window.FindName('TxtKbdDefTitle')
+$kbdDefList       = $window.FindName('KbdDefListPanel')
 $chkBrowsers      = $window.FindName('ChkBrowsers')
 $chkHistory       = $window.FindName('ChkHistory')
 $chkSysClean      = $window.FindName('ChkSysClean')
@@ -2479,6 +3196,10 @@ $txtLogFilterLbl  = $window.FindName('TxtLogFilterLabel')
 $btnLogAll        = $window.FindName('BtnLogAll')
 $btnLogCompact    = $window.FindName('BtnLogCompact')
 $btnLogSummary    = $window.FindName('BtnLogSummary')
+$warnCountBadge   = $window.FindName('WarnCountBadge')
+$txtWarnCount     = $window.FindName('TxtWarnCount')
+$errCountBadge    = $window.FindName('ErrCountBadge')
+$txtErrCount      = $window.FindName('TxtErrCount')
 $txtLog           = $window.FindName('TxtLog')
 $btnStart         = $window.FindName('BtnStart')
 $btnStop          = $window.FindName('BtnStop')
@@ -2491,7 +3212,7 @@ $btnClose         = $window.FindName('BtnClose')
 $btnVersion.Content = "v$appVersion"
 $allCheckboxes = @(
     $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkHiber,
-    $chkProfiles, $chkVisuals, $chkBrowsers, $chkHistory,
+    $chkProfiles, $chkVisuals, $chkDefaultWall, $chkKeyboard, $chkKbdReplace, $chkBrowsers, $chkHistory,
     $chkSysClean, $chkWinSxS, $chkNetPrint, $chkSfcDism, $chkRestartExp, $chkAutoSaveLog
 )
 $allPresets     = @($btnPresetSafe, $btnPresetFull, $btnPresetClean, $btnSavePreset)
@@ -2507,7 +3228,27 @@ $brushes = @{
     BlueAct   = $bc.ConvertFromString('#2563EB'); AmberAct = $bc.ConvertFromString('#D97706'); RedAct   = $bc.ConvertFromString('#DC2626')
     White     = $bc.ConvertFromString('#FFFFFF'); Transp   = [System.Windows.Media.Brushes]::Transparent
     LocalBg   = $bc.ConvertFromString('#172033'); LocalBd  = $bc.ConvertFromString('#2B3F66'); LocalDot = $bc.ConvertFromString('#60A5FA'); LocalFg = $bc.ConvertFromString('#93C5FD')
+    LogErr    = $bc.ConvertFromString('#F87171')
+    LogWarn   = $bc.ConvertFromString('#FBBF24')
+    LogOk     = $bc.ConvertFromString('#4ADE80')
+    LogHead   = $bc.ConvertFromString('#60A5FA')
+    LogVerb   = $bc.ConvertFromString('#64748B')
+    LogNorm   = $bc.ConvertFromString('#CBD5E1')
+    MutedBg   = $bc.ConvertFromString('#141821'); MutedBd  = $bc.ConvertFromString('#242B38'); MutedFg  = $bc.ConvertFromString('#6B7280')
+    ErrBg     = $bc.ConvertFromString('#2D1418'); ErrBd    = $bc.ConvertFromString('#EF4444')
 }
+foreach ($bk in @($brushes.Keys)) {
+    try { if ($brushes[$bk].CanFreeze) { $brushes[$bk].Freeze() } } catch {}
+}
+
+# Инициализация единого Paragraph внутри FlowDocument для быстрой цветной консоли
+$script:logPara = New-Object System.Windows.Documents.Paragraph
+$script:logPara.Margin = New-Object System.Windows.Thickness(0)
+$txtLog.Document.PagePadding = New-Object System.Windows.Thickness(0)
+$txtLog.Document.Blocks.Clear()
+[void]$txtLog.Document.Blocks.Add($script:logPara)
+$script:warnCount = 0
+$script:errCount  = 0
 
 if ($srcMode -ne 'usb') {
     $badgeSource.Background    = $brushes.LocalBg
@@ -2560,28 +3301,237 @@ function Test-LogEntryVisible($entry) {
     }
 }
 
-function Render-LogFromFilter {
+function Get-LogEntryBrush($entry) {
+    if ($entry.Verbose) { return $brushes.LogVerb }
+    $txt = $entry.Text
+    if ($txt -match '\[ERROR\]') { return $brushes.LogErr }
+    if ($txt -match '\[WARN\]|\[SKIP\]|\[CANCEL\]|^\[\d{2}:\d{2}:\d{2}\]\s+-\s+(Missing|Не задано):') { return $brushes.LogWarn }
+    if ($txt -match '\[OK\]|\[VERIFIED\]|^\[\d{2}:\d{2}:\d{2}\]\s+(Готово!|Done!)') { return $brushes.LogOk }
+    if ($txt -match '^\[\d{2}:\d{2}:\d{2}\]\s+(===|---|\[\d/\d\]|\[Audit\]|\[Аудит\]|\[UPDATE\])') { return $brushes.LogHead }
+    return $brushes.LogNorm
+}
+
+function Update-LogCounters {
+    $txtWarnCount.Text = "WARN: $($script:warnCount)"
+    $txtErrCount.Text  = "ERR: $($script:errCount)"
+
+    if ($script:warnCount -gt 0) {
+        $warnCountBadge.Background  = $brushes.CancelBg
+        $warnCountBadge.BorderBrush = $brushes.CancelBd
+        $txtWarnCount.Foreground    = $brushes.LogWarn
+    } else {
+        $warnCountBadge.Background  = $brushes.MutedBg
+        $warnCountBadge.BorderBrush = $brushes.MutedBd
+        $txtWarnCount.Foreground    = $brushes.MutedFg
+    }
+
+    if ($script:errCount -gt 0) {
+        $errCountBadge.Background  = $brushes.ErrBg
+        $errCountBadge.BorderBrush = $brushes.ErrBd
+        $txtErrCount.Foreground    = $brushes.LogErr
+    } else {
+        $errCountBadge.Background  = $brushes.MutedBg
+        $errCountBadge.BorderBrush = $brushes.MutedBd
+        $txtErrCount.Foreground    = $brushes.MutedFg
+    }
+}
+
+function Register-LogCounters($entry) {
+    if ($entry.Verbose) { return $false }
+    if ($entry.Text -match '\[ERROR\]') {
+        $script:errCount++
+        return $true
+    } elseif ($entry.Text -match '\[WARN\]') {
+        $script:warnCount++
+        return $true
+    }
+    return $false
+}
+
+function Append-ColoredLogEntry($entry) {
+    $run = New-Object System.Windows.Documents.Run("$($entry.Text)`n")
+    $run.Foreground = Get-LogEntryBrush $entry
+    [void]$script:logPara.Inlines.Add($run)
+}
+
+function Get-VisibleLogText {
     $sb = [System.Text.StringBuilder]::new()
     foreach ($e in $script:uiLogEntries) {
         if (Test-LogEntryVisible $e) {
             [void]$sb.AppendLine($e.Text)
         }
     }
-    $txtLog.Text = $sb.ToString()
+    return $sb.ToString()
+}
+
+function Render-LogFromFilter {
+    $script:logPara.Inlines.Clear()
+    foreach ($e in $script:uiLogEntries) {
+        if (Test-LogEntryVisible $e) {
+            Append-ColoredLogEntry $e
+        }
+    }
     $txtLog.ScrollToEnd()
 }
 
 function Add-UiLogLine([string]$msg, [bool]$IsSummary = $true) {
     $ts   = (Get-Date).ToString('HH:mm:ss')
     $line = "[$ts] $msg"
-    $sync.LogAll.Add($line)
+    $sync.LogAll.Enqueue($line)
     $entry = [pscustomobject]@{ Text = $line; Verbose = $false; Summary = $IsSummary }
     $script:uiLogEntries.Add($entry)
+    if (Register-LogCounters $entry) { Update-LogCounters }
     if (Test-LogEntryVisible $entry) {
-        $txtLog.AppendText("$line`r`n")
+        Append-ColoredLogEntry $entry
         $txtLog.ScrollToEnd()
     }
 }
+
+
+$script:kbdMultiChecks    = @{}
+$script:kbdMultiClosedAt  = [DateTime]::MinValue
+$script:kbdDefClosedAt    = [DateTime]::MinValue
+$script:updatingKbdUi     = $false
+
+function Get-KbdDisplayName($spec) {
+    if ($sync.Lang -eq 'RU') { return $spec.NameRU }
+    return $spec.NameEN
+}
+
+function Update-KbdUiSummary {
+    $t = $L[$sync.Lang]
+    $selIds = @($sync.KbdLayouts | Where-Object { $kbdById.ContainsKey($_) })
+    if ($selIds.Count -eq 0) {
+        $selIds = @('en-us')
+        $sync.KbdLayouts = $selIds
+    }
+    if ($selIds -notcontains $sync.KbdDefault) {
+        $sync.KbdDefault = $selIds[0]
+    }
+
+    # Строка выбранных языков (если больше 3 — компактный суффикс +N)
+    $shorts = @($selIds | ForEach-Object { $kbdById[$_].Short })
+    if ($shorts.Count -gt 3) {
+        $summaryStr = ($shorts[0..2] -join ', ') + " +$($shorts.Count - 3)"
+    } else {
+        $summaryStr = $shorts -join ', '
+    }
+    $btnKbdMulti.Content = [string]::Format($t.KbdMultiFmt, $summaryStr)
+
+    $defSpec = $kbdById[$sync.KbdDefault]
+    $btnKbdDefault.Content = [string]::Format($t.KbdDefaultFmt, (Get-KbdDisplayName $defSpec))
+    $kbdConfigPanel.Visibility = if ([bool]$chkKeyboard.IsChecked) { 'Visible' } else { 'Collapsed' }
+
+    # Синхронизируем галочки внутри Popup
+    $script:updatingKbdUi = $true
+    try {
+        foreach ($sp in $kbdCatalog) {
+            if ($script:kbdMultiChecks.ContainsKey($sp.Id)) {
+                $cb = $script:kbdMultiChecks[$sp.Id]
+                $cb.IsChecked = ($selIds -contains $sp.Id)
+                $cb.Content   = "$(Get-KbdDisplayName $sp) [$($sp.Short)]"
+            }
+        }
+    } finally {
+        $script:updatingKbdUi = $false
+    }
+}
+
+function Rebuild-KbdDefaultPopupList {
+    $kbdDefList.Children.Clear()
+    $selIds = @($sync.KbdLayouts | Where-Object { $kbdById.ContainsKey($_) })
+    foreach ($id in $selIds) {
+        $sp    = $kbdById[$id]
+        $isDef = ($id -eq $sync.KbdDefault)
+        $btn   = New-Object System.Windows.Controls.Button
+        $btn.Style                       = $window.Resources['SegButton']
+        $btn.HorizontalContentAlignment  = [System.Windows.HorizontalAlignment]::Left
+        $btn.Padding                     = New-Object System.Windows.Thickness(10, 5, 10, 5)
+        $btn.Margin                      = New-Object System.Windows.Thickness(0, 1, 0, 1)
+        $btn.FontSize                    = 12
+        $btn.Tag                         = $id
+        $prefix                          = if ($isDef) { '●  ' } else { '○  ' }
+        $btn.Content                     = "$prefix$(Get-KbdDisplayName $sp) [$($sp.Short)]"
+        if ($isDef) {
+            $btn.Background = $brushes.DoneBg
+            $btn.Foreground = $brushes.DoneFg
+        } else {
+            $btn.Background = $brushes.Transp
+            $btn.Foreground = $brushes.White
+        }
+        $btn.Add_Click({
+            param($s, $e)
+            $chosenId = [string]$s.Tag
+            if ($chosenId -and $kbdById.ContainsKey($chosenId)) {
+                $sync.KbdDefault = $chosenId
+                Update-KbdUiSummary
+            }
+            $kbdDefPopup.IsOpen = $false
+        })
+        [void]$kbdDefList.Children.Add($btn)
+    }
+}
+
+# Создаём список чекбоксов популярных языков внутри Popup 1
+$compactCbStyle = $window.Resources['CompactCheckBox']
+foreach ($sp in $kbdCatalog) {
+    $cb = New-Object System.Windows.Controls.CheckBox
+    $cb.Style   = $compactCbStyle
+    $cb.Margin  = New-Object System.Windows.Thickness(2, 3.5, 2, 3.5)
+    $cb.FontSize = 12
+    $cb.Tag     = $sp.Id
+    $cb.Content = "$(Get-KbdDisplayName $sp) [$($sp.Short)]"
+
+    $onToggle = {
+        param($s, $e)
+        if ($script:updatingKbdUi) { return }
+        $newSel = [System.Collections.Generic.List[string]]::new()
+        foreach ($itemC in $kbdCatalog) {
+            if ($script:kbdMultiChecks.ContainsKey($itemC.Id) -and [bool]$script:kbdMultiChecks[$itemC.Id].IsChecked) {
+                $newSel.Add($itemC.Id)
+            }
+        }
+        # Не позволяем снять абсолютно все языки (минимум 1 остаётся выбран)
+        if ($newSel.Count -eq 0) {
+            $script:updatingKbdUi = $true
+            $s.IsChecked = $true
+            $script:updatingKbdUi = $false
+            return
+        }
+        $sync.KbdLayouts = $newSel.ToArray()
+        if ($newSel -notcontains $sync.KbdDefault) {
+            $sync.KbdDefault = $newSel[0]
+        }
+        Update-KbdUiSummary
+    }
+    $cb.Add_Checked($onToggle)
+    $cb.Add_Unchecked($onToggle)
+
+    $script:kbdMultiChecks[$sp.Id] = $cb
+    [void]$kbdMultiList.Children.Add($cb)
+}
+
+$chkKeyboard.Add_Checked({   $sync.OptKeyboard = $true;  Update-KbdUiSummary })
+$chkKeyboard.Add_Unchecked({ $sync.OptKeyboard = $false; $kbdMultiPopup.IsOpen = $false; $kbdDefPopup.IsOpen = $false; Update-KbdUiSummary })
+$kbdMultiPopup.Add_Closed({  $script:kbdMultiClosedAt = [DateTime]::UtcNow })
+$kbdDefPopup.Add_Closed({    $script:kbdDefClosedAt   = [DateTime]::UtcNow })
+$btnKbdMultiDone.Add_Click({ $kbdMultiPopup.IsOpen = $false })
+
+$btnKbdMulti.Add_Click({
+    if ($sync.IsRunning) { return }
+    if (([DateTime]::UtcNow - $script:kbdMultiClosedAt).TotalMilliseconds -lt 250) { return }
+    $kbdDefPopup.IsOpen   = $false
+    Update-KbdUiSummary
+    $kbdMultiPopup.IsOpen = $true
+})
+
+$btnKbdDefault.Add_Click({
+    if ($sync.IsRunning) { return }
+    if (([DateTime]::UtcNow - $script:kbdDefClosedAt).TotalMilliseconds -lt 250) { return }
+    $kbdMultiPopup.IsOpen = $false
+    Rebuild-KbdDefaultPopupList
+    $kbdDefPopup.IsOpen   = $true
+})
 
 function Sync-CheckboxesFromState {
     $chkRestore.IsChecked     = [bool]$sync.OptRestore
@@ -2591,6 +3541,10 @@ function Sync-CheckboxesFromState {
     $chkHiber.IsChecked       = [bool]$sync.OptHiber
     $chkProfiles.IsChecked    = [bool]$sync.OptProfiles
     $chkVisuals.IsChecked     = [bool]$sync.OptVisuals
+    $chkDefaultWall.IsChecked = [bool]$sync.OptDefaultWallpaper
+    $chkKeyboard.IsChecked    = [bool]$sync.OptKeyboard
+    $chkKbdReplace.IsChecked  = [bool]$sync.OptKbdReplace
+    Update-KbdUiSummary
     $chkBrowsers.IsChecked    = [bool]$sync.OptBrowsers
     $chkHistory.IsChecked     = [bool]$sync.OptHistory
     $chkSysClean.IsChecked    = [bool]$sync.OptSysClean
@@ -2609,8 +3563,11 @@ function Read-CheckboxesToState {
     $sync.OptPolicies        = [bool]$chkPolicies.IsChecked
     $sync.OptProvisioned     = [bool]$chkProvisioned.IsChecked
     $sync.OptHiber           = [bool]$chkHiber.IsChecked
-    $sync.OptProfiles        = [bool]$chkProfiles.IsChecked
-    $sync.OptVisuals         = [bool]$chkVisuals.IsChecked
+    $sync.OptProfiles         = [bool]$chkProfiles.IsChecked
+    $sync.OptVisuals          = [bool]$chkVisuals.IsChecked
+    $sync.OptDefaultWallpaper = [bool]$chkDefaultWall.IsChecked
+    $sync.OptKeyboard         = [bool]$chkKeyboard.IsChecked
+    $sync.OptKbdReplace       = [bool]$chkKbdReplace.IsChecked
     $sync.OptBrowsers        = [bool]$chkBrowsers.IsChecked
     $sync.OptHistory         = [bool]$chkHistory.IsChecked
     $sync.OptSysClean        = [bool]$chkSysClean.IsChecked
@@ -2626,9 +3583,15 @@ function Set-ControlsEnabled([bool]$Enabled) {
     foreach ($c in $allCheckboxes)  { $c.IsEnabled = $Enabled }
     foreach ($p in $allPresets)     { $p.IsEnabled = $Enabled }
     foreach ($b in $allPostButtons) { $b.IsEnabled = $Enabled }
+    $btnKbdMulti.IsEnabled     = $Enabled
+    $btnKbdDefault.IsEnabled   = $Enabled
     $btnStart.IsEnabled        = $Enabled
     $btnAudit.IsEnabled        = $Enabled
     $btnCacheWinUtil.IsEnabled = $Enabled -and (-not $script:isCachingWinUtil)
+    if (-not $Enabled) {
+        $kbdMultiPopup.IsOpen = $false
+        $kbdDefPopup.IsOpen   = $false
+    }
 }
 
 function Stop-ActiveChildProcess {
@@ -2678,7 +3641,7 @@ function Invoke-GuiAutoSaveLog {
             if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
             $fileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
             $fullOut  = Join-Path $logsDir $fileName
-            [System.IO.File]::WriteAllLines($fullOut, $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            [System.IO.File]::WriteAllLines($fullOut, $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
             Add-UiLogLine ([string]::Format($t.LogAutoLogOk, $fullOut)) $true
             return
         } catch {}
@@ -2697,48 +3660,44 @@ function Set-StepVisual($box, $lbl, $state) {
     }
 }
 
+$script:uiCache = @{ Status = ''; Timer = ''; Prof = ''; Freed = ''; S1 = ''; S2 = ''; S3 = ''; S4 = '' }
+
 function Update-DynamicLabels {
     $t = $L[$sync.Lang]
 
     $tpl = $t[$sync.StatusKey]
     if ($tpl) {
-        if ($sync.StatusArgs -and $sync.StatusArgs.Count -gt 0) {
-            $txtStatus.Text = [string]::Format($tpl, $sync.StatusArgs)
-        } else {
-            $txtStatus.Text = $tpl
-        }
+        $newSt = if ($sync.StatusArgs -and $sync.StatusArgs.Count -gt 0) { [string]::Format($tpl, $sync.StatusArgs) } else { $tpl }
+        if ($newSt -ne $script:uiCache.Status) { $txtStatus.Text = $newSt; $script:uiCache.Status = $newSt }
     }
 
-    if ($script:uiStopwatch) {
+    $newTm = if ($script:uiStopwatch) {
         $el = $script:uiStopwatch.Elapsed
-        $mm = [int][math]::Floor($el.TotalMinutes)
-        $ss = $el.Seconds
-        $txtTimerStat.Text = [string]::Format($t.StatTime, ('{0:00}:{1:00}' -f $mm, $ss))
+        [string]::Format($t.StatTime, ('{0:00}:{1:00}' -f [int][math]::Floor($el.TotalMinutes), $el.Seconds))
     } else {
-        $txtTimerStat.Text = [string]::Format($t.StatTime, '00:00')
+        [string]::Format($t.StatTime, '00:00')
     }
+    if ($newTm -ne $script:uiCache.Timer) { $txtTimerStat.Text = $newTm; $script:uiCache.Timer = $newTm }
 
-    if ($sync.ProfilesTotal -gt 0) {
-        $txtProfilesStat.Text = [string]::Format($t.StatProfiles, "$($sync.ProfilesDone) / $($sync.ProfilesTotal)")
+    $newPr = if ($sync.ProfilesTotal -gt 0) {
+        [string]::Format($t.StatProfiles, "$($sync.ProfilesDone) / $($sync.ProfilesTotal)")
     } else {
-        $txtProfilesStat.Text = [string]::Format($t.StatProfiles, '—')
+        [string]::Format($t.StatProfiles, '—')
     }
+    if ($newPr -ne $script:uiCache.Prof) { $txtProfilesStat.Text = $newPr; $script:uiCache.Prof = $newPr }
 
-    if ($sync.FreedMB -ge 0) {
-        if ($sync.FreedMB -ge 1024) {
-            $valStr = "~$([math]::Round(($sync.FreedMB / 1024), 2)) $($t.UnitGB)"
-        } else {
-            $valStr = "~$($sync.FreedMB) $($t.UnitMB)"
-        }
-        $txtFreedStat.Text = [string]::Format($t.StatFreed, $valStr)
+    $newFr = if ($sync.FreedMB -ge 0) {
+        $valStr = if ($sync.FreedMB -ge 1024) { "~$([math]::Round(($sync.FreedMB / 1024), 2)) $($t.UnitGB)" } else { "~$($sync.FreedMB) $($t.UnitMB)" }
+        [string]::Format($t.StatFreed, $valStr)
     } else {
-        $txtFreedStat.Text = [string]::Format($t.StatFreed, '—')
+        [string]::Format($t.StatFreed, '—')
     }
+    if ($newFr -ne $script:uiCache.Freed) { $txtFreedStat.Text = $newFr; $script:uiCache.Freed = $newFr }
 
-    Set-StepVisual $step1Box $step1State $sync.Step1
-    Set-StepVisual $step2Box $step2State $sync.Step2
-    Set-StepVisual $step3Box $step3State $sync.Step3
-    Set-StepVisual $step4Box $step4State $sync.Step4
+    $k1 = "$($sync.Lang):$($sync.Step1)"; if ($k1 -ne $script:uiCache.S1) { Set-StepVisual $step1Box $step1State $sync.Step1; $script:uiCache.S1 = $k1 }
+    $k2 = "$($sync.Lang):$($sync.Step2)"; if ($k2 -ne $script:uiCache.S2) { Set-StepVisual $step2Box $step2State $sync.Step2; $script:uiCache.S2 = $k2 }
+    $k3 = "$($sync.Lang):$($sync.Step3)"; if ($k3 -ne $script:uiCache.S3) { Set-StepVisual $step3Box $step3State $sync.Step3; $script:uiCache.S3 = $k3 }
+    $k4 = "$($sync.Lang):$($sync.Step4)"; if ($k4 -ne $script:uiCache.S4) { Set-StepVisual $step4Box $step4State $sync.Step4; $script:uiCache.S4 = $k4 }
 }
 
 function Apply-Language($lang) {
@@ -2794,6 +3753,13 @@ function Apply-Language($lang) {
     $chkHiber.Content       = $t.ChkHiber
     $chkProfiles.Content    = $t.ChkProfiles
     $chkVisuals.Content     = $t.ChkVisuals
+    $chkDefaultWall.Content   = $t.ChkDefaultWall
+    $chkKeyboard.Content      = $t.ChkKeyboard
+    $chkKbdReplace.Content    = $t.ChkKbdReplace
+    $txtKbdMultiTitle.Text    = $t.KbdMultiTitle
+    $txtKbdDefTitle.Text      = $t.KbdDefTitle
+    $btnKbdMultiDone.Content  = $t.KbdPopupDone
+    Update-KbdUiSummary
     $chkBrowsers.Content    = $t.ChkBrowsers
     $chkHistory.Content     = $t.ChkHistory
     $chkSysClean.Content    = $t.ChkSysClean
@@ -2809,6 +3775,9 @@ function Apply-Language($lang) {
     $chkHiber.ToolTip       = $t.TipHiber
     $chkProfiles.ToolTip    = $t.TipProfiles
     $chkVisuals.ToolTip     = $t.TipVisuals
+    $chkDefaultWall.ToolTip = $t.TipDefaultWall
+    $chkKeyboard.ToolTip    = $t.TipKeyboard
+    $chkKbdReplace.ToolTip  = $t.TipKbdReplace
     $chkBrowsers.ToolTip    = $t.TipBrowsers
     $chkHistory.ToolTip     = $t.TipHistory
     $chkSysClean.ToolTip    = $t.TipSysClean
@@ -2829,6 +3798,8 @@ function Apply-Language($lang) {
     $btnLogAll.Content      = $t.LogFilterAll
     $btnLogCompact.Content  = $t.LogFilterCompact
     $btnLogSummary.Content  = $t.LogFilterSummary
+    $warnCountBadge.ToolTip = $t.TipWarnCount
+    $errCountBadge.ToolTip  = $t.TipErrCount
 
     $btnCopyLog.Content     = $t.BtnCopyLog
     $btnSaveLog.Content     = $t.BtnSaveLog
@@ -2887,7 +3858,8 @@ function Start-BackgroundJob([bool]$AuditOnly) {
     if (-not $AuditOnly) {
         Read-CheckboxesToState
         $anyTask = ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or
-                    $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptBrowsers -or
+                    $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or
+                    $sync.OptKeyboard -or $sync.OptBrowsers -or
                     $sync.OptHistory -or $sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or
                     $sync.OptSfcDism -or $sync.OptRestartExplorer -or ($sync.PostAction -ne 'none'))
         if (-not $anyTask) {
@@ -2937,6 +3909,7 @@ function Start-BackgroundJob([bool]$AuditOnly) {
 $pollTimer.Add_Tick({
     $item = $null
     $appended = $false
+    $cntChanged = $false
     while ($sync.LogQueue.TryDequeue([ref]$item)) {
         if ($item -is [string]) {
             $entry = [pscustomobject]@{ Text = $item; Verbose = $false; Summary = $true }
@@ -2944,11 +3917,13 @@ $pollTimer.Add_Tick({
             $entry = $item
         }
         $script:uiLogEntries.Add($entry)
+        if (Register-LogCounters $entry) { $cntChanged = $true }
         if (Test-LogEntryVisible $entry) {
-            $txtLog.AppendText("$($entry.Text)`r`n")
+            Append-ColoredLogEntry $entry
             $appended = $true
         }
     }
+    if ($cntChanged) { Update-LogCounters }
     if ($appended) { $txtLog.ScrollToEnd() }
 
     $prgMain.Value = $sync.Progress
@@ -3074,8 +4049,13 @@ $btnSavePreset.Add_Click({
         OptPolicies        = $sync.OptPolicies
         OptProvisioned     = $sync.OptProvisioned
         OptHiber           = $sync.OptHiber
-        OptProfiles        = $sync.OptProfiles
-        OptVisuals         = $sync.OptVisuals
+        OptProfiles         = $sync.OptProfiles
+        OptVisuals          = $sync.OptVisuals
+        OptDefaultWallpaper = $sync.OptDefaultWallpaper
+        OptKeyboard         = $sync.OptKeyboard
+        KbdLayouts          = @($sync.KbdLayouts)
+        KbdDefault          = $sync.KbdDefault
+        OptKbdReplace       = $sync.OptKbdReplace
         OptBrowsers        = $sync.OptBrowsers
         OptHistory         = $sync.OptHistory
         OptSysClean        = $sync.OptSysClean
@@ -3091,7 +4071,7 @@ $btnSavePreset.Add_Click({
     try {
         if (-not $srcPath -or -not (Test-Path -LiteralPath $srcPath)) { throw 'Source path unavailable' }
         $targetFile = Join-Path $srcPath 'settings.json'
-        $jsonText   = $payload | ConvertTo-Json -Depth 2
+        $jsonText   = $payload | ConvertTo-Json -Depth 3
         [System.IO.File]::WriteAllText($targetFile, $jsonText, [System.Text.UTF8Encoding]::new($false))
         $btnSavePreset.Content = $L[$sync.Lang].BtnPresetSaved
         $savePresetTimer.Stop()
@@ -3174,11 +4154,12 @@ $btnCacheWinUtil.Add_Click({
 
 $btnRestartExp.Add_Click({
     try {
-        Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 600
-        if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
-            Start-Process 'explorer.exe'
-        }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName       = 'powershell.exe'
+        $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 600; if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { Start-Process 'explorer.exe' }`""
+        $psi.WindowStyle    = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $psi.CreateNoWindow = $true
+        [System.Diagnostics.Process]::Start($psi) | Out-Null
         $sync.StatusKey  = 'StExpRestarted'
         $sync.StatusArgs = @()
         Update-DynamicLabels
@@ -3207,9 +4188,10 @@ $btnOpenFolder.Add_Click({
 })
 
 $btnCopyLog.Add_Click({
-    if ($txtLog.Text) {
+    $visText = Get-VisibleLogText
+    if ($visText) {
         try {
-            [System.Windows.Clipboard]::SetText($txtLog.Text)
+            [System.Windows.Clipboard]::SetText($visText)
             $btnCopyLog.Content = $L[$sync.Lang].BtnCopied
             $copyTimer.Stop()
             $copyTimer.Start()
@@ -3218,16 +4200,18 @@ $btnCopyLog.Add_Click({
 })
 
 $btnSaveLog.Add_Click({
-    if ($sync.LogAll.Count -eq 0 -and (-not $txtLog.Text)) { return }
+    if ($sync.LogAll.Count -eq 0 -and $script:uiLogEntries.Count -eq 0) { return }
     $dlg = New-Object Microsoft.Win32.SaveFileDialog
     $dlg.Filter   = 'Text files (*.txt)|*.txt|Log files (*.log)|*.log|All files (*.*)|*.*'
     $dlg.FileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
     if ($dlg.ShowDialog() -eq $true) {
         try {
-            if ($sync.LogAll.Count -gt 0) {
-                [System.IO.File]::WriteAllLines($dlg.FileName, $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            $snap = $null
+            try { $snap = $sync.LogAll.ToArray() } catch {}
+            if ($snap -and $snap.Length -gt 0) {
+                [System.IO.File]::WriteAllLines($dlg.FileName, $snap, [System.Text.UTF8Encoding]::new($true))
             } else {
-                [System.IO.File]::WriteAllText($dlg.FileName, $txtLog.Text, [System.Text.UTF8Encoding]::new($true))
+                [System.IO.File]::WriteAllText($dlg.FileName, (Get-VisibleLogText), [System.Text.UTF8Encoding]::new($true))
             }
             $sync.StatusKey  = 'StLogSaved'
             $sync.StatusArgs = @([System.IO.Path]::GetFileName($dlg.FileName))

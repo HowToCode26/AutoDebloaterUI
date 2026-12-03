@@ -6,7 +6,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ![AutoDebloaterUI Screenshot](screenshot.png)
 
-## ✨ Key Features (v1.2)
+## ✨ Key Features (v1.3)
 
 * **Single Transparent File:** Delivered as an open `.bat` file with embedded PowerShell/WPF code — no unsigned `.exe` binaries, no external dependencies, easy to inspect in any text editor.
 * **Standalone & Drive-Independent:** Copies itself to `%ProgramData%\AutoDebloaterUI` and cleans up after exit (no hardcoded `C:` paths). Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
@@ -16,7 +16,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 * **Multi-Profile Support + Provisioned UWP Cleanup:** Processes all profiles via `Win32_UserProfile` + `Default` template (skipping `defaultuser0`, `TEMP`, `.bak`, with 3 `reg load` retries), plus optional `Remove-AppxProvisionedPackage` cleanup.
 * **WinUtil Online (TLS 1.2) + Offline Fallback:** Enforces TLS 1.2 for WinUtil on older Windows 10 builds and automatically falls back to a local `winutil.ps1` placed next to the script if offline.
 * **System Maintenance Suite:** Optional WinSxS cleanup (`DISM StartComponentCleanup`), DNS flush + Print Spooler queue reset, and system integrity repair (`DISM RestoreHealth` + `SFC /scannow`).
-* **Quality-of-Life Controls:** Graceful **Stop** button (safely terminates child processes and unloads registry hives), repeatable runs without restarting the app, **None / Reboot / Shutdown** post-action selector, **Detailed / Compact / Summary** live log filter, live elapsed timer with completion sound & taskbar flash, and stay-awake protection (`SetThreadExecutionState`) during long DISM/SFC jobs.
+* **Quality-of-Life Controls:** Graceful **Stop** button (safely terminates child processes and unloads registry hives), repeatable runs without restarting the app, **None / Reboot / Shutdown** post-action selector, **Detailed / Compact / Summary** color-coded live log (red `[ERROR]`, yellow `[WARN]`/`[SKIP]`, green `[OK]`/`[VERIFIED]`, blue stage headers) with `WARN` / `ERR` counters, live elapsed timer with completion sound & taskbar flash, and stay-awake protection (`SetThreadExecutionState`) during long DISM/SFC jobs.
 * **USB & Fleet Workflow Tools:** Auto-save full logs to `Logs\` in GUI mode, one-click **WinUtil Cache** downloader (`winutil.ps1`), quick **Explorer ↻** restart, **System Restore (`rstrui.exe`)** launcher, **Folder / Logs** shortcut, manual update check by clicking the version number, plus saved `settings.json` and silent CLI mode.
 * **Automatic GitHub Update Check:** Quietly checks GitHub Releases in the background on startup (no API rate limits) and displays an update prompt when a newer version is available — updating `AutoDebloaterUI.bat` in one click without touching `config.json` or `settings.json`.
 * **Bilingual Interface (`RU | EN`):** Auto-detects Windows UI language with instant switching, system info banner, hover tooltips (`?`), and one-click **Copy Log** / **Save Log**.
@@ -25,7 +25,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ## 🚀 Usage
 
-1. Download the `AutoDebloaterUI-v1.2.zip` archive from **Releases** and extract it.
+1. Download the `AutoDebloaterUI-v1.3.zip` archive from **Releases** and extract it.
 2. *(Optional)* Place your WinUtil `config.json` (for automatic WinUtil runs) and/or a local `winutil.ps1` (for offline fallback) in the same folder.
 3. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
 4. Click **PC Audit** to inspect the machine first, or choose a preset (**Recommended**, **Full (IT)**, **Cleanup Only**) / customize checkboxes (hover over `?` for details) and click **Start**.
@@ -49,6 +49,10 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | `/audit` | Runs read-only PC Audit instead of making changes |
 | `/winsxs` | Enables DISM WinSxS component store cleanup |
 | `/repair` | Enables DISM RestoreHealth + SFC integrity repair |
+| `/wallpaper` | Resets & locks default Windows desktop and lock screen wallpapers for all profiles |
+| `/kbd:<ids>` | Sets keyboard layouts for all profiles (first ID is default), e.g. `/kbd:lv-std,en-us,ru` |
+| `/kbdreplace` | Removes unselected keyboard layouts (keeps strictly the chosen set) |
+| `/lv` or `/latvian` | Shortcut for `/kbd:lv-std` (Latvian Standard default) |
 | `/reboot` | Sets post-completion action to Reboot (20s countdown) |
 | `/shutdown` | Sets post-completion action to Shutdown (20s countdown) |
 | `/noshutdown` | Disables auto-shutdown/reboot even when using `/full` |
@@ -86,6 +90,8 @@ Because the script is downloaded from the internet, Windows Defender SmartScreen
 * **Profile Debloat** *(enabled by default, read-back verified)* — Disables background apps (`GlobalUserDisabled = 1`), Advertising ID (`Enabled = 0`), per-user OOBE prompt (`ScoobeSystemSettingEnabled = 0`), 9 `ContentDeliveryManager` flags, removes `OneDrive`/`Teams`/`MicrosoftEdgeAutoLaunch` from `Run`, plus OS-specific tweaks:
   * **Windows 11:** Hides Widgets (`TaskbarDa = 0`), Copilot button (`ShowCopilotButton = 0`), restores classic right-click context menu.
   * **Windows 10:** News & Interests is disabled globally via `HKLM` policy (`EnableFeeds = 0`). Running `OneDrive`, `Teams`, and `Edge` processes are stopped before startup cleanup.
+* **Default Windows Wallpapers & Lock Screen** *(optional)* — Clears cached user wallpapers (`TranscodedWallpaper` / `CachedFiles`), resets and locks Desktop (`img0.jpg`) and Lock Screen (`img100.jpg`) to Windows defaults across all local, domain, and `Default` profiles (`Policies\System\Wallpaper`, `NoChangingWallPaper`, `HKLM\...\Personalization`, `PersonalizationCSP`, disables Spotlight).
+* **Multi-Language Keyboard Selector & Default Layout** *(optional)* — Choose one or more popular keyboard layouts from a dark dropdown menu (15 layouts: `Latvian Standard/QWERTY`, `English US/UK`, `Russian`, `Lithuanian`, `Estonian`, `Ukrainian`, `German`, `French`, `Spanish`, `Polish`, `Italian`, `Portuguese BR`, `Turkish Q`) and pick which one becomes the #1 default input method across all local, domain, `Default`, and Welcome screen profiles. Optional **Selected only** toggle removes extra user-added layouts.
 * **UI Animations & Visual Effects** *(8 tweaks, optional)* — Disables `DragFullWindows`, `MinAnimate`, `TaskbarAnimations`, `EnableAeroPeek`, `ListviewShadow`, `ListviewAlphaSelect`, sets `VisualFXSetting = 3` and `MenuShowDelay = 200`.
 
 ### 3. Temp, Browser & System Maintenance
