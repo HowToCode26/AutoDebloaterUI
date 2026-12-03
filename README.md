@@ -6,7 +6,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ![AutoDebloaterUI Screenshot](screenshot.png)
 
-## ✨ Key Features (v1.1)
+## ✨ Key Features (v1.2)
 
 * **Single Transparent File:** Delivered as an open `.bat` file with embedded PowerShell/WPF code — no unsigned `.exe` binaries, no external dependencies, easy to inspect in any text editor.
 * **Standalone & Drive-Independent:** Copies itself to `%ProgramData%\AutoDebloaterUI` and cleans up after exit (no hardcoded `C:` paths). Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
@@ -16,7 +16,8 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 * **Multi-Profile Support + Provisioned UWP Cleanup:** Processes all profiles via `Win32_UserProfile` + `Default` template (skipping `defaultuser0`, `TEMP`, `.bak`, with 3 `reg load` retries), plus optional `Remove-AppxProvisionedPackage` cleanup.
 * **WinUtil Online (TLS 1.2) + Offline Fallback:** Enforces TLS 1.2 for WinUtil on older Windows 10 builds and automatically falls back to a local `winutil.ps1` placed next to the script if offline.
 * **System Maintenance Suite:** Optional WinSxS cleanup (`DISM StartComponentCleanup`), DNS flush + Print Spooler queue reset, and system integrity repair (`DISM RestoreHealth` + `SFC /scannow`).
-* **Custom Saved Selection & Silent CLI Mode:** Save your preferred checkbox layout to `settings.json`, or run unattended deployments via CLI flags (`/full /silent`, `/clean /silent`, `/audit /silent`, etc.) with automatic log export.
+* **Quality-of-Life Controls:** Graceful **Stop** button (safely terminates child processes and unloads registry hives), repeatable runs without restarting the app, **None / Reboot / Shutdown** post-action selector, **Detailed / Compact / Summary** live log filter, live elapsed timer with completion sound & taskbar flash, and stay-awake protection (`SetThreadExecutionState`) during long DISM/SFC jobs.
+* **USB & Fleet Workflow Tools:** Auto-save full logs to `Logs\` in GUI mode, one-click **WinUtil Cache** downloader (`winutil.ps1`), quick **Explorer ↻** restart, **System Restore (`rstrui.exe`)** launcher, **Folder / Logs** shortcut, manual update check by clicking the version number, plus saved `settings.json` and silent CLI mode.
 * **Automatic GitHub Update Check:** Quietly checks GitHub Releases in the background on startup (no API rate limits) and displays an update prompt when a newer version is available — updating `AutoDebloaterUI.bat` in one click without touching `config.json` or `settings.json`.
 * **Bilingual Interface (`RU | EN`):** Auto-detects Windows UI language with instant switching, system info banner, hover tooltips (`?`), and one-click **Copy Log** / **Save Log**.
 
@@ -24,7 +25,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ## 🚀 Usage
 
-1. Download the `AutoDebloaterUI-v1.1.zip` archive from **Releases** and extract it.
+1. Download the `AutoDebloaterUI-v1.2.zip` archive from **Releases** and extract it.
 2. *(Optional)* Place your WinUtil `config.json` (for automatic WinUtil runs) and/or a local `winutil.ps1` (for offline fallback) in the same folder.
 3. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
 4. Click **PC Audit** to inspect the machine first, or choose a preset (**Recommended**, **Full (IT)**, **Cleanup Only**) / customize checkboxes (hover over `?` for details) and click **Start**.
@@ -48,7 +49,9 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | `/audit` | Runs read-only PC Audit instead of making changes |
 | `/winsxs` | Enables DISM WinSxS component store cleanup |
 | `/repair` | Enables DISM RestoreHealth + SFC integrity repair |
-| `/noshutdown` | Disables auto-shutdown even when using `/full` |
+| `/reboot` | Sets post-completion action to Reboot (20s countdown) |
+| `/shutdown` | Sets post-completion action to Shutdown (20s countdown) |
+| `/noshutdown` | Disables auto-shutdown/reboot even when using `/full` |
 | `/silent` | Runs headless without GUI and auto-saves the log to `Logs\<PC>_<Date>.txt` |
 | `/autostart` | Opens the GUI and starts execution automatically |
 | `/noupdate` | Disables the startup GitHub update check |
@@ -93,8 +96,9 @@ Because the script is downloaded from the internet, Windows Defender SmartScreen
 * **DNS & Print Spooler Reset** *(optional)* — Runs `ipconfig /flushdns` and clears stuck jobs in `%SystemRoot%\System32\spool\PRINTERS`.
 * **System Integrity Repair** *(optional)* — Runs `DISM /Online /Cleanup-Image /RestoreHealth` and `sfc /scannow`.
 
-### 4. Shutdown
-* **Auto-Shutdown** *(optional)* — Starts a 20-second shutdown countdown with a **Cancel Shutdown** button (`shutdown /a`).
+### 4. Final Action
+* **Restart Windows Explorer** *(optional)* — Restarts `explorer.exe` to apply UI changes immediately without rebooting.
+* **Post-Completion Action (`None / Reboot / Shutdown`)** — Optional 20-second reboot or shutdown countdown with one-click cancel (`shutdown /a`).
 
 ---
 

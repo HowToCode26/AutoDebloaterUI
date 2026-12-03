@@ -60,7 +60,7 @@ $sysRoot        = if ($env:SystemRoot) { $env:SystemRoot } else { "$sysDrive\Win
 $progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\ProgramData" }
 Set-Location "$sysDrive\"
 
-$appVersion       = '1.1'
+$appVersion       = '1.2'
 $repoOwner        = 'HowToCode26'
 $repoName         = 'AutoDebloaterUI'
 $workDir          = Join-Path $progData 'AutoDebloaterUI'
@@ -127,6 +127,8 @@ $cliSilent     = ($cliTokens -contains 'silent') -or ($cliTokens -contains 'quie
 $cliAutoStart  = ($cliTokens -contains 'autostart')
 $cliAudit      = ($cliTokens -contains 'audit')
 $cliNoShutdown = ($cliTokens -contains 'noshutdown')
+$cliReboot     = ($cliTokens -contains 'reboot') -or ($cliTokens -contains 'restart')
+$cliShutdown   = ($cliTokens -contains 'shutdown')
 $cliNoUpdate   = ($cliTokens -contains 'noupdate')
 $cliWinSxS     = ($cliTokens -contains 'winsxs')
 $cliRepair     = ($cliTokens -contains 'repair')
@@ -167,14 +169,14 @@ $L = @{
         Step1Title       = '1. Система / WinUtil'
         Step2Title       = '2. Профили'
         Step3Title       = '3. Очистка / Сервис'
-        Step4Title       = '4. Выключение'
+        Step4Title       = '4. Завершение'
         StateWait        = 'Ожидание'
         StateRun         = 'Выполняется...'
         StateDone        = 'Готово'
         StateSkip        = 'Пропущено'
         StateCancel      = 'Отменено'
         OptHeader        = 'Параметры запуска'
-        OptHint          = 'Наведите курсор на (?) для описания  •  CLI: /safe /full /clean /audit /silent /noshutdown'
+        OptHint          = 'Наведите на (?) для описания  •  Клик по версии проверит обновления  •  CLI: /safe /full /clean /audit /silent'
         PresetSafe       = 'Рекомендуемые'
         PresetFull       = 'Полный (IT)'
         PresetClean      = 'Только очистка'
@@ -312,6 +314,60 @@ $L = @{
         LogUpdOk         = '[UPDATE] Файл успешно обновлён ({0}). Перезапуск...'
         LogUpdErr        = '[UPDATE] Не удалось обновить автоматически: {0}'
         UpdErrOpenMsg    = "Не удалось автоматически обновить файл:`n{0}`n`n(Возможно, флешка уже извлечена, нет доступа на запись или пропал интернет.)`n`nОткрыть страницу релиза {1} на GitHub в браузере?"
+        ChkRestartExp    = 'Перезапустить Проводник (explorer.exe) для немедленного применения настроек UI'
+        TipRestartExp    = "Кратковременно перезапускает процесс explorer.exe после завершения работы, чтобы классическое меню ПКМ Windows 11, скрытие виджетов и настройки визуальных эффектов вступили в силу сразу без перезагрузки ПК.`n`nАвтоматически пропускается, если выбрана перезагрузка или выключение ПК."
+        ChkAutoSaveLog   = 'Автосохранение лога в Logs\'
+        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.2_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
+        PostActLabel     = 'После завершения:'
+        PostActNone      = 'Ничего'
+        PostActReboot    = 'Перезагрузить'
+        PostActShutdown  = 'Выключить'
+        TipPostAction    = "Выберите действие после завершения всех этапов:`n• Ничего — оставить ПК включённым;`n• Перезагрузить — запустить 20-секундный таймер перезагрузки;`n• Выключить — запустить 20-секундный таймер выключения.`n`nТаймер можно отменить одной кнопкой в течение 20 секунд."
+        LogFilterLabel   = 'Лог:'
+        LogFilterAll     = 'Подробный'
+        LogFilterCompact = 'Краткий'
+        LogFilterSummary = 'Только итоги и ошибки'
+        BtnStop          = 'Остановить'
+        BtnStopping      = 'Остановка...'
+        BtnRunAgain      = 'Запустить снова'
+        BtnCacheWinUtil  = 'Кэш WinUtil'
+        BtnCachingWU     = 'Загрузка...'
+        TipCacheWinUtil  = "Скачивает актуальный скрипт Chris Titus WinUtil (winutil.ps1) в папку запуска рядом с .bat для последующей работы на ПК без интернета."
+        BtnRestartExp    = 'Проводник ↻'
+        TipBtnRestExp    = "Перезапустить Проводник (explorer.exe) прямо сейчас, чтобы применить изменения интерфейса без перезагрузки ПК."
+        BtnSysRestore    = 'Откат ОС'
+        TipBtnSysRest    = "Открыть стандартный мастер «Восстановление системы» Windows (rstrui.exe) для отката к ранее созданной точке восстановления."
+        BtnOpenFolder    = 'Папка / Logs'
+        TipBtnOpenFold   = "Открыть исходную папку запуска (config.json, settings.json, winutil.ps1 и папку Logs) в Проводнике."
+        TipVersionCheck  = 'Нажмите, чтобы проверить обновления на GitHub'
+        StatTime         = 'Время: {0}'
+        TimeMinSec       = '{0} мин {1} сек'
+        TimeSec          = '{0} сек'
+        BtnCancelReboot  = 'Отменить перезагрузку ({0}с)'
+        StDoneReboot     = 'Готово! Перезагрузка ПК через {0} сек...'
+        StRebootNow      = 'Перезагрузка компьютера...'
+        StRebootCancel   = 'Перезагрузка отменена. Можно сохранить лог или запустить снова.'
+        StStopping       = 'Остановка задачи и освобождение ресурсов...'
+        StCancelled      = 'Операция остановлена пользователем. Интерфейс разблокирован.'
+        StRestartExp     = 'Этап 3/3: Перезапуск Проводника (explorer.exe)...'
+        StUpdChecking    = 'Проверка обновлений на GitHub...'
+        StUpdLatest      = 'Установлена актуальная версия (v{0}).'
+        StUpdCheckErr    = 'Не удалось проверить обновления (нет сети или недоступен GitHub).'
+        StCacheWUStart   = 'Скачивание офлайн-копии winutil.ps1 с christitus.com...'
+        StCacheWUOk      = 'Офлайн-кэш winutil.ps1 сохранён в папку запуска!'
+        StCacheWUErr     = 'Не удалось скачать winutil.ps1: {0}'
+        StFolderErr      = 'Исходная папка недоступна (возможно, флешка извлечена).'
+        StExpRestarted   = 'Проводник (explorer.exe) успешно перезапущен.'
+        StAutoLogSaved   = 'Лог автоматически сохранён в Logs\{0}'
+        LogRestartExp    = '[3/3] Перезапуск Проводника (explorer.exe)...'
+        LogRestartExpOk  = '  [OK] Проводник перезапущен.'
+        LogCancelled     = '[CANCEL] Выполнение прервано пользователем. Открытые ресурсы и кусты реестра освобождены.'
+        LogRebootCancel  = 'Перезагрузка ПК отменена пользователем.'
+        LogDoneTimed     = 'Готово! Освобождено места на диске {0} ~{1} (Время: {2})'
+        LogAutoLogOk     = '[OK] Полный лог автоматически сохранён: {0}'
+        LogAutoLogSkip   = '[INFO] Автосохранение лога пропущено (исходная папка недоступна для записи).'
+        LogCacheWUOk     = '[OK] Локальный офлайн-кэш winutil.ps1 обновлён: {0}'
+        LogCacheWUErr    = '[WARN] Ошибка скачивания офлайн-кэша winutil.ps1: {0}'
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -325,14 +381,14 @@ $L = @{
         Step1Title       = '1. System / WinUtil'
         Step2Title       = '2. Profiles'
         Step3Title       = '3. Cleanup / Maint.'
-        Step4Title       = '4. Shutdown'
+        Step4Title       = '4. Final Action'
         StateWait        = 'Waiting'
         StateRun         = 'Running...'
         StateDone        = 'Done'
         StateSkip        = 'Skipped'
         StateCancel      = 'Cancelled'
         OptHeader        = 'Execution Options'
-        OptHint          = 'Hover over (?) for details  •  CLI: /safe /full /clean /audit /silent /noshutdown'
+        OptHint          = 'Hover (?) for details  •  Click version to check updates  •  CLI: /safe /full /clean /audit /silent'
         PresetSafe       = 'Recommended'
         PresetFull       = 'Full (IT)'
         PresetClean      = 'Cleanup Only'
@@ -470,65 +526,187 @@ $L = @{
         LogUpdOk         = '[UPDATE] File updated successfully ({0}). Restarting...'
         LogUpdErr        = '[UPDATE] Automatic update failed: {0}'
         UpdErrOpenMsg    = "Could not update the file automatically:`n{0}`n`n(The USB drive may have been removed, folder may be read-only, or connection dropped.)`n`nOpen the {1} release page on GitHub in your browser?"
+        ChkRestartExp    = 'Restart Windows Explorer (explorer.exe) to apply UI tweaks immediately'
+        TipRestartExp    = "Briefly restarts explorer.exe after completion so Windows 11 classic context menu, hidden Widgets, and visual tweaks take effect immediately without rebooting.`n`nAutomatically skipped if Reboot or Shutdown is selected."
+        ChkAutoSaveLog   = 'Auto-save log to Logs\'
+        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.2_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
+        PostActLabel     = 'After completion:'
+        PostActNone      = 'None'
+        PostActReboot    = 'Reboot'
+        PostActShutdown  = 'Shutdown'
+        TipPostAction    = "Choose what happens after all stages complete:`n• None — keep the PC running;`n• Reboot — start a 20-second reboot countdown;`n• Shutdown — start a 20-second shutdown countdown.`n`nYou can cancel the countdown with one click within 20 seconds."
+        LogFilterLabel   = 'Log:'
+        LogFilterAll     = 'Detailed'
+        LogFilterCompact = 'Compact'
+        LogFilterSummary = 'Summary & Errors'
+        BtnStop          = 'Stop'
+        BtnStopping      = 'Stopping...'
+        BtnRunAgain      = 'Run Again'
+        BtnCacheWinUtil  = 'WinUtil Cache'
+        BtnCachingWU     = 'Downloading...'
+        TipCacheWinUtil  = "Downloads the latest Chris Titus WinUtil script (winutil.ps1) next to the .bat file for offline use on PCs without internet."
+        BtnRestartExp    = 'Explorer ↻'
+        TipBtnRestExp    = "Restart Windows Explorer (explorer.exe) right now to apply UI changes without rebooting."
+        BtnSysRestore    = 'System Restore'
+        TipBtnSysRest    = "Launch the built-in Windows System Restore wizard (rstrui.exe) to roll back to a previous restore point."
+        BtnOpenFolder    = 'Folder / Logs'
+        TipBtnOpenFold   = "Open the launch directory (config.json, settings.json, winutil.ps1, and Logs folder) in Explorer."
+        TipVersionCheck  = 'Click to check for updates on GitHub'
+        StatTime         = 'Time: {0}'
+        TimeMinSec       = '{0}m {1}s'
+        TimeSec          = '{0}s'
+        BtnCancelReboot  = 'Cancel Reboot ({0}s)'
+        StDoneReboot     = 'Done! Rebooting PC in {0}s...'
+        StRebootNow      = 'Rebooting PC...'
+        StRebootCancel   = 'Reboot cancelled. You can save the log or run again.'
+        StStopping       = 'Stopping task and releasing resources...'
+        StCancelled      = 'Operation stopped by user. Controls unlocked.'
+        StRestartExp     = 'Stage 3/3: Restarting Windows Explorer (explorer.exe)...'
+        StUpdChecking    = 'Checking GitHub for updates...'
+        StUpdLatest      = 'You are on the latest version (v{0}).'
+        StUpdCheckErr    = 'Could not check for updates (offline or GitHub unreachable).'
+        StCacheWUStart   = 'Downloading offline winutil.ps1 from christitus.com...'
+        StCacheWUOk      = 'Offline winutil.ps1 saved to launch folder!'
+        StCacheWUErr     = 'Failed to download winutil.ps1: {0}'
+        StFolderErr      = 'Launch folder unavailable (USB drive may have been removed).'
+        StExpRestarted   = 'Windows Explorer (explorer.exe) restarted successfully.'
+        StAutoLogSaved   = 'Log auto-saved to Logs\{0}'
+        LogRestartExp    = '[3/3] Restarting Windows Explorer (explorer.exe)...'
+        LogRestartExpOk  = '  [OK] Windows Explorer restarted.'
+        LogCancelled     = '[CANCEL] Operation aborted by user. Open resources and registry hives cleaned up.'
+        LogRebootCancel  = 'PC reboot cancelled by user.'
+        LogDoneTimed     = 'Done! Space freed on drive {0} ~{1} (Time: {2})'
+        LogAutoLogOk     = '[OK] Full log auto-saved: {0}'
+        LogAutoLogSkip   = '[INFO] Auto-save log skipped (launch folder not writable).'
+        LogCacheWUOk     = '[OK] Offline winutil.ps1 cache updated: {0}'
+        LogCacheWUErr    = '[WARN] Failed to download offline winutil.ps1: {0}'
     }
+}
+
+# Win32-обёртка для защиты от сна (SetThreadExecutionState) и мигания панели задач (FlashWindowEx)
+try {
+    if (-not ('AutoDebloaterNative' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class AutoDebloaterNative {
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    public static extern uint SetThreadExecutionState(uint esFlags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FLASHWINFO {
+        public uint cbSize;
+        public IntPtr hwnd;
+        public uint dwFlags;
+        public uint uCount;
+        public uint dwTimeout;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
+
+    public static void FlashTaskbar(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return;
+        FLASHWINFO fw = new FLASHWINFO();
+        fw.cbSize = (uint)Marshal.SizeOf(fw);
+        fw.hwnd = hwnd;
+        fw.dwFlags = 3 | 12; // FLASHW_ALL | FLASHW_TIMERNOFG
+        fw.uCount = 5;
+        fw.dwTimeout = 0;
+        FlashWindowEx(ref fw);
+    }
+}
+'@ -ErrorAction Stop
+    }
+} catch {}
+
+function Set-StayAwake([bool]$Enable) {
+    try {
+        if ('AutoDebloaterNative' -as [type]) {
+            if ($Enable) {
+                [void][AutoDebloaterNative]::SetThreadExecutionState([uint32]2147483649) # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+            } else {
+                [void][AutoDebloaterNative]::SetThreadExecutionState([uint32]2147483648) # ES_CONTINUOUS
+            }
+        }
+    } catch {}
 }
 
 # Общее состояние между UI / Silent и фоновым потоком
 $sync = [hashtable]::Synchronized(@{
-    AppVersion       = $appVersion
-    SysDrive         = $sysDrive
-    SysDriveLetter   = $sysDriveLetter
-    SysRoot          = $sysRoot
-    PCName           = $pcName
-    OSBuild          = $osBuild
-    OSShortName      = $osShortName
-    IsWin11          = $isWin11
-    FreeGBStart      = $freeGBStart
-    Lang             = $initialLang
-    Dict             = $L
-    LogQueue         = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
-    LogAll           = [System.Collections.Generic.List[string]]::new()
-    Progress         = 0
-    StatusKey        = if ($hasSavedSettings) { 'StLoadedSettings' } else { 'StReady' }
-    StatusArgs       = @()
-    Step1            = 'wait'
-    Step2            = 'wait'
-    Step3            = 'wait'
-    Step4            = 'wait'
-    ProfilesDone     = 0
-    ProfilesTotal    = 0
-    FreedMB          = -1.0
-    IsRunning        = $false
-    IsFinished       = $false
-    IsAuditMode      = $false
-    AuditFinished    = $false
-    HasError         = $false
-    HasConfig        = $hasConfig
-    CfgPath          = $cfgPath
-    HasLocalWinUtil  = $hasLocalWinUtil
-    LocalWinUtilPath = $localWinUtilPath
-    OptRestore       = $true
-    OptWinUtil       = $true
-    OptPolicies      = $true
-    OptProvisioned   = $false
-    OptHiber         = $false
-    OptProfiles      = $true
-    OptVisuals       = $false
-    OptBrowsers      = $true
-    OptHistory       = $false
-    OptSysClean      = $true
-    OptWinSxS        = $false
-    OptNetPrint      = $false
-    OptSfcDism       = $false
-    OptShutdown      = $false
-    ActiveProc       = $null
+    AppVersion         = $appVersion
+    SysDrive           = $sysDrive
+    SysDriveLetter     = $sysDriveLetter
+    SysRoot            = $sysRoot
+    PCName             = $pcName
+    OSBuild            = $osBuild
+    OSShortName        = $osShortName
+    IsWin11            = $isWin11
+    FreeGBStart        = $freeGBStart
+    Lang               = $initialLang
+    Dict               = $L
+    LogQueue           = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    LogAll             = [System.Collections.Generic.List[string]]::new()
+    Progress           = 0
+    StatusKey          = if ($hasSavedSettings) { 'StLoadedSettings' } else { 'StReady' }
+    StatusArgs         = @()
+    Step1              = 'wait'
+    Step2              = 'wait'
+    Step3              = 'wait'
+    Step4              = 'wait'
+    ProfilesDone       = 0
+    ProfilesTotal      = 0
+    FreedMB            = -1.0
+    ElapsedSec         = 0
+    IsRunning          = $false
+    IsFinished         = $false
+    IsAuditMode        = $false
+    AuditFinished      = $false
+    HasError           = $false
+    CancelRequested    = $false
+    WasCancelled       = $false
+    HasConfig          = $hasConfig
+    CfgPath            = $cfgPath
+    HasLocalWinUtil    = $hasLocalWinUtil
+    LocalWinUtilPath   = $localWinUtilPath
+    OptRestore         = $true
+    OptWinUtil         = $true
+    OptPolicies        = $true
+    OptProvisioned     = $false
+    OptHiber           = $false
+    OptProfiles        = $true
+    OptVisuals         = $false
+    OptBrowsers        = $true
+    OptHistory         = $false
+    OptSysClean        = $true
+    OptWinSxS          = $false
+    OptNetPrint        = $false
+    OptSfcDism         = $false
+    OptRestartExplorer = $false
+    OptAutoSaveLog     = $true
+    PostAction         = 'none'
+    OptShutdown        = $false
+    LogFilter          = 'all'
+    ActiveProc         = $null
 })
 
-# Применяем сохранённые настройки из settings.json к $sync
+# Применяем сохранённые настройки из settings.json (полная обратная совместимость с v1.1!)
 if ($savedSettings) {
-    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptHiber','OptProfiles','OptVisuals','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptShutdown')
+    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptHiber','OptProfiles','OptVisuals','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
     foreach ($n in $optNames) {
         if ($null -ne $savedSettings.$n) { $sync[$n] = [bool]$savedSettings.$n }
+    }
+    if ($savedSettings.PostAction -and ($savedSettings.PostAction -in @('none', 'reboot', 'shutdown'))) {
+        $sync.PostAction  = [string]$savedSettings.PostAction
+        $sync.OptShutdown = ($sync.PostAction -eq 'shutdown')
+    } elseif ($null -ne $savedSettings.OptShutdown) {
+        $sync.OptShutdown = [bool]$savedSettings.OptShutdown
+        $sync.PostAction  = if ($sync.OptShutdown) { 'shutdown' } else { 'none' }
+    }
+    if ($savedSettings.LogFilter -and ($savedSettings.LogFilter -in @('all', 'compact', 'summary'))) {
+        $sync.LogFilter = [string]$savedSettings.LogFilter
     }
 }
 
@@ -538,19 +716,22 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptRestore = $true;  $sync.OptWinUtil = $true;  $sync.OptPolicies = $true;  $sync.OptProvisioned = $false
             $sync.OptHiber   = $false; $sync.OptProfiles = $true; $sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $false
-            $sync.OptSfcDism = $false; $sync.OptShutdown = $false
+            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
         'full' {
             $sync.OptRestore = $true;  $sync.OptWinUtil = $true;  $sync.OptPolicies = $true;  $sync.OptProvisioned = $true
             $sync.OptHiber   = $true;  $sync.OptProfiles = $true; $sync.OptVisuals  = $true;  $sync.OptBrowsers    = $true
             $sync.OptHistory = $true;  $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
-            $sync.OptSfcDism = $false; $sync.OptShutdown = $true
+            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.PostAction = 'shutdown'; $sync.OptShutdown = $true
         }
         'clean' {
             $sync.OptRestore = $false; $sync.OptWinUtil = $false; $sync.OptPolicies = $false; $sync.OptProvisioned = $false
             $sync.OptHiber   = $false; $sync.OptProfiles = $false;$sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
-            $sync.OptSfcDism = $false; $sync.OptShutdown = $false
+            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
     }
 }
@@ -559,7 +740,9 @@ function Set-SyncPreset([string]$mode) {
 if ($cliPreset)     { Set-SyncPreset $cliPreset }
 if ($cliWinSxS)     { $sync.OptWinSxS   = $true }
 if ($cliRepair)     { $sync.OptSfcDism  = $true }
-if ($cliNoShutdown) { $sync.OptShutdown = $false }
+if ($cliReboot)     { $sync.PostAction  = 'reboot';   $sync.OptShutdown = $false }
+if ($cliShutdown)   { $sync.PostAction  = 'shutdown'; $sync.OptShutdown = $true }
+if ($cliNoShutdown) { $sync.PostAction  = 'none';     $sync.OptShutdown = $false }
 
 $script:cleanupTriggered = $false
 $script:skipSelfCleanup  = $false
@@ -582,11 +765,34 @@ $workerScript = {
         return $sync.Dict[$sync.Lang][$key]
     }
 
-    function Write-Log($msg) {
+    function Write-Log {
+        param([string]$msg, [bool]$IsVerbose = $false)
         $ts   = (Get-Date).ToString('HH:mm:ss')
         $line = "[$ts] $msg"
-        $sync.LogQueue.Enqueue($line)
+        $isSummary = (-not $IsVerbose) -and ($msg -match '^===|^---|^\[\d/\d\]|\[VERIFIED\]|\[OK\]|\[WARN\]|\[ERROR\]|\[SKIP\]|\[Audit\]|\[Аудит\]|\[UPDATE\]|\[CANCEL\]|\[INFO\]|^Done!|^Готово!')
+        $sync.LogQueue.Enqueue([pscustomobject]@{ Text = $line; Verbose = $IsVerbose; Summary = $isSummary })
         $sync.LogAll.Add($line)
+    }
+
+    function Format-DurationText([int]$TotalSec) {
+        if ($TotalSec -lt 0) { $TotalSec = 0 }
+        if ($TotalSec -ge 60) {
+            $m = [math]::Floor($TotalSec / 60)
+            $s = $TotalSec % 60
+            return [string]::Format((Get-Tr 'TimeMinSec'), $m, $s)
+        }
+        return [string]::Format((Get-Tr 'TimeSec'), $TotalSec)
+    }
+
+    function Test-Cancelled {
+        if ($sync.CancelRequested) {
+            if (-not $sync.WasCancelled) {
+                $sync.WasCancelled = $true
+                Write-Log (Get-Tr 'LogCancelled')
+            }
+            return $true
+        }
+        return $false
     }
 
     function Convert-RegToPsPath([string]$RegPath) {
@@ -732,6 +938,7 @@ $workerScript = {
     }
 
     function Invoke-ExternalLogged([string]$ExePath, [string]$Arguments) {
+        if ($sync.CancelRequested) { return -1 }
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName               = $ExePath
         $psi.Arguments              = $Arguments
@@ -741,17 +948,28 @@ $workerScript = {
         $psi.CreateNoWindow         = $true
         $proc = [System.Diagnostics.Process]::Start($psi)
         $sync.ActiveProc = $proc
-        while (-not $proc.StandardOutput.EndOfStream) {
-            $line = $proc.StandardOutput.ReadLine()
-            if ($line) {
-                $clean = ($line -replace "`0", '').Trim()
-                if ($clean -and $clean -notmatch '^\[=+.*%\]$') { Write-Log "  $clean" }
+        try {
+            while (-not $proc.StandardOutput.EndOfStream) {
+                if ($sync.CancelRequested) {
+                    try { if (-not $proc.HasExited) { $proc.Kill() } } catch {}
+                    break
+                }
+                $line = $proc.StandardOutput.ReadLine()
+                if ($line) {
+                    $clean = ($line -replace "`0", '').Trim()
+                    if ($clean -and $clean -notmatch '^\[=+.*%\]$') {
+                        $isImportantExt = ($clean -match '\[ERROR\]|\[WARN\]|===|Finished with|Tweaks\s+\d+\s+item')
+                        Write-Log "  $clean" (-not $isImportantExt)
+                    }
+                }
             }
+            if (-not $proc.HasExited) { $proc.WaitForExit() }
+            return $proc.ExitCode
+        } catch {
+            return -1
+        } finally {
+            $sync.ActiveProc = $null
         }
-        $proc.WaitForExit()
-        $exitCode = $proc.ExitCode
-        $sync.ActiveProc = $null
-        return $exitCode
     }
 
     # Список системных политик HKLM (адаптивный под Win 10 / Win 11)
@@ -815,6 +1033,7 @@ $workerScript = {
         )
     }
 
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         # Информационная шапка в начале каждого запуска
         Write-Log ([string]::Format((Get-Tr 'LogHeader'), $sync.AppVersion, $sync.PCName, $sync.OSShortName, $sync.OSBuild, $sync.SysDrive, $sync.FreeGBStart))
@@ -868,6 +1087,7 @@ $workerScript = {
 
             $idx = 0
             foreach ($profile in $profiles) {
+                if (Test-Cancelled) { return }
                 $idx++
                 $hive = Mount-ProfileHive -Profile $profile -CimProfiles $profData.Cim
                 if (-not $hive) {
@@ -953,6 +1173,7 @@ $workerScript = {
                 $sync.Progress = 7
             }
 
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
             if ($sync.OptWinUtil) {
                 $sync.StatusKey  = 'StStep1'
                 $sync.StatusArgs = @()
@@ -988,6 +1209,7 @@ $workerScript = {
                 $sync.Progress = 16
             }
 
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
             if ($sync.OptPolicies) {
                 $sync.StatusKey  = 'StPolicies'
                 $sync.StatusArgs = @()
@@ -1006,6 +1228,7 @@ $workerScript = {
                 $sync.Progress = 20
             }
 
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
             if ($sync.OptProvisioned) {
                 $sync.StatusKey  = 'StProvisioned'
                 $sync.StatusArgs = @()
@@ -1025,6 +1248,7 @@ $workerScript = {
                 $sync.Progress = 23
             }
 
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
             if ($sync.OptHiber) {
                 $sync.StatusKey  = 'StHiber'
                 $sync.StatusArgs = @()
@@ -1039,6 +1263,8 @@ $workerScript = {
             Write-Log (Get-Tr 'LogStep1Skip')
             $sync.Progress = 25
         }
+
+        if (Test-Cancelled) { return }
 
         # --- ЭТАП 2: Профили (адаптивный деблоат Win 10/11, визуал, Temp, браузеры, проверка записи) ---
         if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptBrowsers -or $sync.OptHistory) {
@@ -1068,6 +1294,7 @@ $workerScript = {
 
             $idx = 0
             foreach ($profile in $profiles) {
+                if (Test-Cancelled) { $sync.Step2 = 'cancel'; return }
                 $idx++
                 $sync.StatusKey  = 'StStep2Prof'
                 $sync.StatusArgs = @($profile.Name, $idx, $profiles.Count)
@@ -1239,8 +1466,11 @@ $workerScript = {
             $sync.Progress = 70
         }
 
-        # --- ЭТАП 3: Системная очистка диска + WinSxS + Сеть/Печать + Целостность ---
-        if ($sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or $sync.OptSfcDism) {
+        if (Test-Cancelled) { return }
+
+        # --- ЭТАП 3: Системная очистка диска + WinSxS + Сеть/Печать + Целостность + Проводник ---
+        $needExpRestart = ($sync.OptRestartExplorer -and ($sync.PostAction -eq 'none'))
+        if ($sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or $sync.OptSfcDism -or $needExpRestart) {
             $sync.Step3 = 'run'
 
             if ($sync.OptSysClean) {
@@ -1251,27 +1481,33 @@ $workerScript = {
                 cmd /c "rd /s /q `"$($sync.SysDrive)\`$Recycle.Bin`"" >$null 2>&1
                 $sync.Progress = 74
 
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+
                 Write-Log (Get-Tr 'LogWU')
                 $wuStates = @{}
-                foreach ($svcName in @('UsoSvc', 'wuauserv', 'bits')) {
-                    $st = Stop-ServiceReliable $svcName 15
-                    $wuStates[$svcName] = $st
-                    if ($st.Exists) {
-                        Write-Log ([string]::Format((Get-Tr 'LogWUWait'), $svcName, $st.Status))
+                try {
+                    foreach ($svcName in @('UsoSvc', 'wuauserv', 'bits')) {
+                        $st = Stop-ServiceReliable $svcName 15
+                        $wuStates[$svcName] = $st
+                        if ($st.Exists) {
+                            Write-Log ([string]::Format((Get-Tr 'LogWUWait'), $svcName, $st.Status))
+                        }
                     }
-                }
 
-                $wuDir = Join-Path $sync.SysRoot 'SoftwareDistribution\Download'
-                if (Test-Path -LiteralPath $wuDir) {
-                    cmd /c "del /f /s /q `"$wuDir\*`" >nul 2>&1 & for /d %x in (`"$wuDir\*`") do @rd /s /q `"%x`" >nul 2>&1"
-                }
-
-                foreach ($svcName in @('bits', 'wuauserv', 'UsoSvc')) {
-                    if ($wuStates[$svcName].Exists -and ($wuStates[$svcName].WasRunning -or $svcName -eq 'wuauserv')) {
-                        try { Start-Service -Name $svcName -ErrorAction SilentlyContinue } catch {}
+                    $wuDir = Join-Path $sync.SysRoot 'SoftwareDistribution\Download'
+                    if (Test-Path -LiteralPath $wuDir) {
+                        cmd /c "del /f /s /q `"$wuDir\*`" >nul 2>&1 & for /d %x in (`"$wuDir\*`") do @rd /s /q `"%x`" >nul 2>&1"
+                    }
+                } finally {
+                    foreach ($svcName in @('bits', 'wuauserv', 'UsoSvc')) {
+                        if ($wuStates.ContainsKey($svcName) -and $wuStates[$svcName].Exists -and ($wuStates[$svcName].WasRunning -or $svcName -eq 'wuauserv')) {
+                            try { Start-Service -Name $svcName -ErrorAction SilentlyContinue } catch {}
+                        }
                     }
                 }
                 $sync.Progress = 79
+
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
 
                 Write-Log (Get-Tr 'LogDO')
                 if (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) {
@@ -1280,6 +1516,7 @@ $workerScript = {
             }
 
             if ($sync.OptNetPrint) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 $sync.StatusKey  = 'StNetPrint'
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogNetPrint')
@@ -1288,37 +1525,58 @@ $workerScript = {
                 $spoolSt  = Stop-ServiceReliable 'Spooler' 10
                 $spoolDir = Join-Path $sync.SysRoot 'System32\spool\PRINTERS'
                 $removedJobs = 0
-                if (Test-Path -LiteralPath $spoolDir) {
-                    $jobs = @(Get-ChildItem -LiteralPath $spoolDir -File -Force -ErrorAction SilentlyContinue)
-                    foreach ($j in $jobs) {
-                        try { Remove-Item -LiteralPath $j.FullName -Force -ErrorAction Stop; $removedJobs++ } catch {}
+                try {
+                    if (Test-Path -LiteralPath $spoolDir) {
+                        $jobs = @(Get-ChildItem -LiteralPath $spoolDir -File -Force -ErrorAction SilentlyContinue)
+                        foreach ($j in $jobs) {
+                            try { Remove-Item -LiteralPath $j.FullName -Force -ErrorAction Stop; $removedJobs++ } catch {}
+                        }
                     }
-                }
-                if ($spoolSt.Exists -and $spoolSt.WasRunning) {
-                    try { Start-Service -Name 'Spooler' -ErrorAction SilentlyContinue } catch {}
+                } finally {
+                    if ($spoolSt.Exists -and $spoolSt.WasRunning) {
+                        try { Start-Service -Name 'Spooler' -ErrorAction SilentlyContinue } catch {}
+                    }
                 }
                 Write-Log ([string]::Format((Get-Tr 'LogNetPrintDone'), $removedJobs))
                 $sync.Progress = 84
             }
 
             if ($sync.OptWinSxS) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 $sync.StatusKey  = 'StWinSxS'
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogWinSxS')
                 $dismCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /StartComponentCleanup'
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogWinSxSDone'), $dismCode))
                 $sync.Progress = 91
             }
 
             if ($sync.OptSfcDism) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 $sync.StatusKey  = 'StSfcDism'
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogSfcStart')
                 $hCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /RestoreHealth'
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogDismHealthOk'), $hCode))
                 $sync.Progress = 95
                 $sCode = Invoke-ExternalLogged 'sfc.exe' '/scannow'
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogSfcOk'), $sCode))
+            }
+
+            if ($needExpRestart) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                $sync.StatusKey  = 'StRestartExp'
+                $sync.StatusArgs = @()
+                Write-Log (Get-Tr 'LogRestartExp')
+                Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 800
+                if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+                    try { Start-Process 'explorer.exe' } catch {}
+                }
+                Write-Log (Get-Tr 'LogRestartExpOk')
             }
 
             $sync.Step3 = 'done'
@@ -1327,7 +1585,9 @@ $workerScript = {
             Write-Log (Get-Tr 'LogSysSkip')
         }
 
-        # Подсчёт освобождённого места на системном диске
+        if (Test-Cancelled) { return }
+
+        # Подсчёт освобождённого места на системном диске и времени выполнения
         $freeAfter  = (Get-PSDrive -Name $sync.SysDriveLetter -ErrorAction SilentlyContinue).Free
         $freedBytes = $freeAfter - $freeBefore
         if ($freedBytes -lt 0) { $freedBytes = 0 }
@@ -1340,20 +1600,30 @@ $workerScript = {
             $freedFormatted = "$freedMB $(Get-Tr 'UnitMB')"
         }
 
+        $sw.Stop()
+        $sync.ElapsedSec = [int]$sw.Elapsed.TotalSeconds
+        $durStr = Format-DurationText $sync.ElapsedSec
+
         $sync.Progress = 100
-        Write-Log ([string]::Format((Get-Tr 'LogDone'), $sync.SysDrive, $freedFormatted))
+        Write-Log ([string]::Format((Get-Tr 'LogDoneTimed'), $sync.SysDrive, $freedFormatted, $durStr))
     }
     catch {
-        $lineInfo = if ($_.InvocationInfo -and $_.InvocationInfo.ScriptLineNumber) { " (line $($_.InvocationInfo.ScriptLineNumber))" } else { '' }
-        Write-Log "[ERROR]$lineInfo $($_.Exception.Message)"
-        $sync.HasError = $true
-        if ($sync.IsAuditMode) {
-            $sync.StatusKey  = 'StAuditErr'
-            $sync.StatusArgs = @()
+        if (-not $sync.CancelRequested) {
+            $lineInfo = if ($_.InvocationInfo -and $_.InvocationInfo.ScriptLineNumber) { " (line $($_.InvocationInfo.ScriptLineNumber))" } else { '' }
+            Write-Log "[ERROR]$lineInfo $($_.Exception.Message)"
+            $sync.HasError = $true
+            if ($sync.IsAuditMode) {
+                $sync.StatusKey  = 'StAuditErr'
+                $sync.StatusArgs = @()
+            }
+        } else {
+            $null = Test-Cancelled
         }
     }
     finally {
-        $sync.IsRunning = $false
+        $sw.Stop()
+        $sync.ElapsedSec = [int]$sw.Elapsed.TotalSeconds
+        $sync.IsRunning  = $false
         if ($sync.IsAuditMode) {
             $sync.AuditFinished = $true
         } else {
@@ -1409,14 +1679,16 @@ $updateCheckScript = {
             if ($remoteVer -and $localVer -and ($remoteVer -gt $localVer)) {
                 return @{
                     Available  = $true
+                    Checked    = $true
                     Tag        = $tag
                     VersionStr = $remoteVer.ToString()
                     ReleaseUrl = "https://github.com/$Owner/$Repo/releases/tag/$tag"
                 }
             }
+            return @{ Available = $false; Checked = $true; Tag = $tag }
         }
     } catch {}
-    return @{ Available = $false }
+    return @{ Available = $false; Checked = $false }
 }
 
 $updateDownloadScript = {
@@ -1514,11 +1786,45 @@ $updateDownloadScript = {
     }
 }
 
+
+$winUtilCacheScript = {
+    param($SrcDir, $WorkDir, $CurrentVer)
+    try {
+        if (-not $SrcDir -or -not (Test-Path -LiteralPath $SrcDir -PathType Container)) {
+            throw 'Source folder unavailable (USB removed or path invalid).'
+        }
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $wc = New-Object System.Net.WebClient
+        $wc.Headers.Add('User-Agent', "AutoDebloaterUI/$CurrentVer")
+        try {
+            $bytes = $wc.DownloadData('https://christitus.com/win')
+        } finally {
+            $wc.Dispose()
+        }
+        if (-not $bytes -or $bytes.Length -lt 15000) {
+            throw 'Downloaded WinUtil script is empty or incomplete.'
+        }
+        $txt = [System.Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF)
+        $targetSrc  = Join-Path $SrcDir  'winutil.ps1'
+        $targetWork = Join-Path $WorkDir 'winutil.ps1'
+        [System.IO.File]::WriteAllText($targetSrc,  $txt, [System.Text.UTF8Encoding]::new($true))
+        try { [System.IO.File]::WriteAllText($targetWork, $txt, [System.Text.UTF8Encoding]::new($true)) } catch {}
+        return @{ Success = $true; Path = $targetSrc; SizeKB = [math]::Round(($bytes.Length / 1KB), 1); Error = '' }
+    } catch {
+        return @{ Success = $false; Path = ''; SizeKB = 0; Error = $_.Exception.Message }
+    }
+}
+
 # ================= ТИХИЙ РЕЖИМ (/silent) БЕЗ ОКНА WPF =================
 if ($cliSilent) {
-    $sync.IsRunning   = $true
-    $sync.IsAuditMode = $cliAudit
-    & $workerScript $sync
+    Set-StayAwake $true
+    try {
+        $sync.IsRunning   = $true
+        $sync.IsAuditMode = $cliAudit
+        & $workerScript $sync
+    } finally {
+        Set-StayAwake $false
+    }
 
     if (-not $cliNoUpdate) {
         $updInfo = & $updateCheckScript $repoOwner $repoName $appVersion
@@ -1547,8 +1853,12 @@ if ($cliSilent) {
         } catch {}
     }
 
-    if ((-not $cliAudit) -and $sync.OptShutdown -and (-not $cliNoShutdown)) {
-        shutdown /s /t 20 /c "AutoDebloaterUI silent run finished. Shutting down in 20 seconds..."
+    if ((-not $cliAudit) -and (-not $cliNoShutdown)) {
+        if ($sync.PostAction -eq 'shutdown') {
+            shutdown /s /t 20 /c "AutoDebloaterUI silent run finished. Shutting down in 20 seconds..."
+        } elseif ($sync.PostAction -eq 'reboot') {
+            shutdown /r /t 20 /c "AutoDebloaterUI silent run finished. Rebooting in 20 seconds..."
+        }
     }
     Invoke-SelfCleanup
     exit 0
@@ -1561,7 +1871,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoDebloaterUI"
-        Width="860" Height="760" MinWidth="740" MinHeight="640"
+        Width="900" Height="790" MinWidth="780" MinHeight="660"
         WindowStartupLocation="CenterScreen"
         Background="#111318" Foreground="#E5E7EB"
         FontFamily="Segoe UI" ResizeMode="CanResizeWithGrip">
@@ -1770,6 +2080,79 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             </Setter>
         </Style>
 
+        <Style x:Key="SegButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#9CA3AF"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="9,3"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}"
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bg" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ToolChipButton" TargetType="Button" BasedOn="{StaticResource PresetButton}">
+            <Setter Property="Padding" Value="8,2.5"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Background" Value="#1B2230"/>
+            <Setter Property="BorderBrush" Value="#2D3748"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+        </Style>
+
+        <Style x:Key="CompactCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="20000"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="box" Width="15" Height="15" CornerRadius="3.5"
+                                    Background="#111318" BorderBrush="#4B5563" BorderThickness="1.5"
+                                    Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Path x:Name="checkMark" Data="M 2,6.5 L 5,9.5 L 10.5,3"
+                                      Stroke="#FFFFFF" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="#2563EB"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="box" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="ModernProgressBar" TargetType="ProgressBar">
             <Setter Property="Height" Value="7"/>
             <Setter Property="Background" Value="#1F2430"/>
@@ -1831,9 +2214,22 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             </Border>
         </Grid>
 
-        <!-- Информационная строка о ПК -->
-        <Border Grid.Row="1" Background="#141821" BorderBrush="#242B38" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,0,0,8">
-            <TextBlock x:Name="TxtSysInfo" Text="..." FontSize="11.5" FontFamily="Consolas" Foreground="#93C5FD" TextTrimming="CharacterEllipsis"/>
+        <!-- Информационная строка о ПК + панель быстрых инструментов -->
+        <Border Grid.Row="1" Background="#141821" BorderBrush="#242B38" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtSysInfo" Grid.Column="0" Text="..." FontSize="11.5" FontFamily="Consolas"
+                           Foreground="#93C5FD" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnCacheWinUtil" Style="{StaticResource ToolChipButton}" Content="WinUtil Cache" Margin="0,0,5,0"/>
+                    <Button x:Name="BtnRestartExp"   Style="{StaticResource ToolChipButton}" Content="Explorer ↻" Margin="0,0,5,0"/>
+                    <Button x:Name="BtnSysRestore"   Style="{StaticResource ToolChipButton}" Content="System Restore" Margin="0,0,5,0"/>
+                    <Button x:Name="BtnOpenFolder"   Style="{StaticResource ToolChipButton}" Content="Folder / Logs"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- 4 индикатора этапов -->
@@ -1881,7 +2277,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                         <Button x:Name="BtnSavePreset"  Style="{StaticResource PresetButton}" Content="Save Selection" BorderBrush="#2563EB"/>
                     </StackPanel>
                 </Grid>
-                <ScrollViewer MaxHeight="265" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel>
                         <CheckBox x:Name="ChkRestore"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkWinUtil"     Style="{StaticResource ModernCheckBox}"/>
@@ -1896,9 +2292,31 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                         <CheckBox x:Name="ChkWinSxS"      Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkNetPrint"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkSfcDism"     Style="{StaticResource ModernCheckBox}"/>
-                        <CheckBox x:Name="ChkShutdown"    Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkRestartExp"  Style="{StaticResource ModernCheckBox}"/>
                     </StackPanel>
                 </ScrollViewer>
+                <!-- Нижняя панель опций: действие после завершения + автосохранение лога -->
+                <Border BorderBrush="#262B36" BorderThickness="0,1,0,0" Margin="2,7,2,0" Padding="2,7,2,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="PostActPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtPostActLabel" Text="..." FontSize="11.5" FontWeight="SemiBold" Foreground="#9CA3AF"
+                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Border Background="#111318" BorderBrush="#2A2F3A" BorderThickness="1" CornerRadius="5" Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnActNone"     Style="{StaticResource SegButton}" Content="None"/>
+                                    <Button x:Name="BtnActReboot"   Style="{StaticResource SegButton}" Content="Reboot" Margin="2,0,0,0"/>
+                                    <Button x:Name="BtnActShutdown" Style="{StaticResource SegButton}" Content="Shutdown" Margin="2,0,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <CheckBox x:Name="ChkAutoSaveLog" Grid.Column="2" Style="{StaticResource CompactCheckBox}" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -1909,13 +2327,17 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="TxtStatus" Grid.Column="0" Text="..."
                            FontSize="12.5" Foreground="#D1D5DB" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <Border Grid.Column="1" Background="#111318" CornerRadius="5" Padding="9,3" Margin="10,0,6,0">
+                    <TextBlock x:Name="TxtTimerStat" Text="..." FontSize="11.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#FCD34D"/>
+                </Border>
+                <Border Grid.Column="2" Background="#111318" CornerRadius="5" Padding="9,3" Margin="0,0,6,0">
                     <TextBlock x:Name="TxtProfilesStat" Text="..." FontSize="11.5" FontWeight="SemiBold" Foreground="#93C5FD"/>
                 </Border>
-                <Border Grid.Column="2" Background="#111318" CornerRadius="5" Padding="9,3">
+                <Border Grid.Column="3" Background="#111318" CornerRadius="5" Padding="9,3">
                     <TextBlock x:Name="TxtFreedStat" Text="..." FontSize="11.5" FontWeight="SemiBold" Foreground="#86EFAC"/>
                 </Border>
             </Grid>
@@ -1924,12 +2346,34 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         <!-- Прогресс-бар -->
         <ProgressBar x:Name="PrgMain" Grid.Row="5" Style="{StaticResource ModernProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,7"/>
 
-        <!-- Живой лог -->
-        <Border Grid.Row="6" Background="#0B0D12" BorderBrush="#2A2F3A" BorderThickness="1" CornerRadius="8" Padding="8">
-            <TextBox x:Name="TxtLog" Background="Transparent" BorderThickness="0"
-                     Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.5"
-                     IsReadOnly="True" TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+        <!-- Живой лог с фильтром вывода -->
+        <Border Grid.Row="6" Background="#0B0D12" BorderBrush="#2A2F3A" BorderThickness="1" CornerRadius="8" Padding="8,6,8,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="2,0,2,5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtLogFilterLabel" Text="Log:" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Border Background="#141821" BorderBrush="#242B38" BorderThickness="1" CornerRadius="5" Padding="2">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnLogAll"     Style="{StaticResource SegButton}" Content="Detailed" Padding="8,2"/>
+                                <Button x:Name="BtnLogCompact" Style="{StaticResource SegButton}" Content="Compact" Padding="8,2" Margin="2,0,0,0"/>
+                                <Button x:Name="BtnLogSummary" Style="{StaticResource SegButton}" Content="Summary" Padding="8,2" Margin="2,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+                <TextBox x:Name="TxtLog" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                         Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.5"
+                         IsReadOnly="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+            </Grid>
         </Border>
 
         <!-- Кнопки управления -->
@@ -1942,6 +2386,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
             <StackPanel Grid.Column="0" Orientation="Horizontal">
                 <Button x:Name="BtnStart" Style="{StaticResource ModernButton}" Content="Start" Margin="0,0,8,0"/>
+                <Button x:Name="BtnStop"  Style="{StaticResource DangerButton}" Content="Stop" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button x:Name="BtnAudit" Style="{StaticResource AuditButton}"  Content="PC Audit"/>
             </StackPanel>
 
@@ -1964,7 +2409,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                 <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
                         Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
                         Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <TextBlock x:Name="TxtVersion" Text="v1.1" FontSize="11" FontWeight="SemiBold" Foreground="#6B7280" VerticalAlignment="Center"/>
+                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.2" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>
@@ -1976,6 +2421,10 @@ $window = [System.Windows.Markup.XamlReader]::Load($reader)
 
 $txtConfigStatus  = $window.FindName('TxtConfigStatus')
 $txtSysInfo       = $window.FindName('TxtSysInfo')
+$btnCacheWinUtil  = $window.FindName('BtnCacheWinUtil')
+$btnRestartExp    = $window.FindName('BtnRestartExp')
+$btnSysRestore    = $window.FindName('BtnSysRestore')
+$btnOpenFolder    = $window.FindName('BtnOpenFolder')
 $badgeSource      = $window.FindName('BadgeSource')
 $badgeDot         = $window.FindName('BadgeDot')
 $txtSourceBadge   = $window.FindName('TxtSourceBadge')
@@ -1995,7 +2444,7 @@ $step4Title       = $window.FindName('Step4Title')
 $step4State       = $window.FindName('Step4State')
 $txtOptionsHeader = $window.FindName('TxtOptionsHeader')
 $txtOptionsHint   = $window.FindName('TxtOptionsHint')
-$txtVersion       = $window.FindName('TxtVersion')
+$btnVersion       = $window.FindName('BtnVersion')
 $btnUpdateBadge   = $window.FindName('BtnUpdateBadge')
 $btnPresetSafe    = $window.FindName('BtnPresetSafe')
 $btnPresetFull    = $window.FindName('BtnPresetFull')
@@ -2014,26 +2463,125 @@ $chkSysClean      = $window.FindName('ChkSysClean')
 $chkWinSxS        = $window.FindName('ChkWinSxS')
 $chkNetPrint      = $window.FindName('ChkNetPrint')
 $chkSfcDism       = $window.FindName('ChkSfcDism')
-$chkShutdown      = $window.FindName('ChkShutdown')
+$chkRestartExp    = $window.FindName('ChkRestartExp')
+$postActPanel     = $window.FindName('PostActPanel')
+$txtPostActLabel  = $window.FindName('TxtPostActLabel')
+$btnActNone       = $window.FindName('BtnActNone')
+$btnActReboot     = $window.FindName('BtnActReboot')
+$btnActShutdown   = $window.FindName('BtnActShutdown')
+$chkAutoSaveLog   = $window.FindName('ChkAutoSaveLog')
 $txtStatus        = $window.FindName('TxtStatus')
+$txtTimerStat     = $window.FindName('TxtTimerStat')
 $txtProfilesStat  = $window.FindName('TxtProfilesStat')
 $txtFreedStat     = $window.FindName('TxtFreedStat')
 $prgMain          = $window.FindName('PrgMain')
+$txtLogFilterLbl  = $window.FindName('TxtLogFilterLabel')
+$btnLogAll        = $window.FindName('BtnLogAll')
+$btnLogCompact    = $window.FindName('BtnLogCompact')
+$btnLogSummary    = $window.FindName('BtnLogSummary')
 $txtLog           = $window.FindName('TxtLog')
 $btnStart         = $window.FindName('BtnStart')
+$btnStop          = $window.FindName('BtnStop')
 $btnAudit         = $window.FindName('BtnAudit')
 $btnCopyLog       = $window.FindName('BtnCopyLog')
 $btnSaveLog       = $window.FindName('BtnSaveLog')
 $btnCancelShut    = $window.FindName('BtnCancelShutdown')
 $btnClose         = $window.FindName('BtnClose')
 
-$txtVersion.Text = "v$appVersion"
+$btnVersion.Content = "v$appVersion"
 $allCheckboxes = @(
     $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkHiber,
     $chkProfiles, $chkVisuals, $chkBrowsers, $chkHistory,
-    $chkSysClean, $chkWinSxS, $chkNetPrint, $chkSfcDism, $chkShutdown
+    $chkSysClean, $chkWinSxS, $chkNetPrint, $chkSfcDism, $chkRestartExp, $chkAutoSaveLog
 )
-$allPresets = @($btnPresetSafe, $btnPresetFull, $btnPresetClean, $btnSavePreset)
+$allPresets     = @($btnPresetSafe, $btnPresetFull, $btnPresetClean, $btnSavePreset)
+$allPostButtons = @($btnActNone, $btnActReboot, $btnActShutdown)
+
+$bc = [System.Windows.Media.BrushConverter]::new()
+$brushes = @{
+    WaitBg    = $bc.ConvertFromString('#1A1D24'); WaitBd   = $bc.ConvertFromString('#2A2F3A'); WaitFg   = $bc.ConvertFromString('#9CA3AF')
+    RunBg     = $bc.ConvertFromString('#172554'); RunBd    = $bc.ConvertFromString('#3B82F6'); RunFg    = $bc.ConvertFromString('#93C5FD')
+    DoneBg    = $bc.ConvertFromString('#122B1E'); DoneBd   = $bc.ConvertFromString('#22C55E'); DoneFg   = $bc.ConvertFromString('#86EFAC')
+    SkipFg    = $bc.ConvertFromString('#6B7280')
+    CancelBg  = $bc.ConvertFromString('#2E1F14'); CancelBd = $bc.ConvertFromString('#F59E0B'); CancelFg = $bc.ConvertFromString('#FCD34D')
+    BlueAct   = $bc.ConvertFromString('#2563EB'); AmberAct = $bc.ConvertFromString('#D97706'); RedAct   = $bc.ConvertFromString('#DC2626')
+    White     = $bc.ConvertFromString('#FFFFFF'); Transp   = [System.Windows.Media.Brushes]::Transparent
+    LocalBg   = $bc.ConvertFromString('#172033'); LocalBd  = $bc.ConvertFromString('#2B3F66'); LocalDot = $bc.ConvertFromString('#60A5FA'); LocalFg = $bc.ConvertFromString('#93C5FD')
+}
+
+if ($srcMode -ne 'usb') {
+    $badgeSource.Background    = $brushes.LocalBg
+    $badgeSource.BorderBrush   = $brushes.LocalBd
+    $badgeDot.Fill             = $brushes.LocalDot
+    $txtSourceBadge.Foreground = $brushes.LocalFg
+}
+
+$script:shutSeconds       = 20
+$script:shutActive        = $false
+$script:activePowerMode   = 'none'
+$script:workerPs          = $null
+$script:workerHandle      = $null
+$script:uiStopwatch       = $null
+$script:uiLogEntries      = [System.Collections.Generic.List[object]]::new()
+$script:hasCompletedOnce  = $false
+$script:cachePs           = $null
+$script:cacheHandle       = $null
+$script:isCachingWinUtil  = $false
+
+function Update-PostActionVisual {
+    $btnActNone.Background     = $brushes.Transp; $btnActNone.Foreground     = $brushes.WaitFg
+    $btnActReboot.Background   = $brushes.Transp; $btnActReboot.Foreground   = $brushes.WaitFg
+    $btnActShutdown.Background = $brushes.Transp; $btnActShutdown.Foreground = $brushes.WaitFg
+
+    switch ($sync.PostAction) {
+        'reboot'   { $btnActReboot.Background   = $brushes.AmberAct; $btnActReboot.Foreground   = $brushes.White }
+        'shutdown' { $btnActShutdown.Background = $brushes.RedAct;   $btnActShutdown.Foreground = $brushes.White }
+        default    { $btnActNone.Background     = $brushes.BlueAct;  $btnActNone.Foreground     = $brushes.White }
+    }
+}
+
+function Update-LogFilterVisual {
+    $btnLogAll.Background     = $brushes.Transp; $btnLogAll.Foreground     = $brushes.WaitFg
+    $btnLogCompact.Background = $brushes.Transp; $btnLogCompact.Foreground = $brushes.WaitFg
+    $btnLogSummary.Background = $brushes.Transp; $btnLogSummary.Foreground = $brushes.WaitFg
+
+    switch ($sync.LogFilter) {
+        'compact' { $btnLogCompact.Background = $brushes.BlueAct; $btnLogCompact.Foreground = $brushes.White }
+        'summary' { $btnLogSummary.Background = $brushes.BlueAct; $btnLogSummary.Foreground = $brushes.White }
+        default   { $btnLogAll.Background     = $brushes.BlueAct; $btnLogAll.Foreground     = $brushes.White }
+    }
+}
+
+function Test-LogEntryVisible($entry) {
+    switch ($sync.LogFilter) {
+        'compact' { return (-not $entry.Verbose) }
+        'summary' { return ([bool]$entry.Summary) }
+        default   { return $true }
+    }
+}
+
+function Render-LogFromFilter {
+    $sb = [System.Text.StringBuilder]::new()
+    foreach ($e in $script:uiLogEntries) {
+        if (Test-LogEntryVisible $e) {
+            [void]$sb.AppendLine($e.Text)
+        }
+    }
+    $txtLog.Text = $sb.ToString()
+    $txtLog.ScrollToEnd()
+}
+
+function Add-UiLogLine([string]$msg, [bool]$IsSummary = $true) {
+    $ts   = (Get-Date).ToString('HH:mm:ss')
+    $line = "[$ts] $msg"
+    $sync.LogAll.Add($line)
+    $entry = [pscustomobject]@{ Text = $line; Verbose = $false; Summary = $IsSummary }
+    $script:uiLogEntries.Add($entry)
+    if (Test-LogEntryVisible $entry) {
+        $txtLog.AppendText("$line`r`n")
+        $txtLog.ScrollToEnd()
+    }
+}
 
 function Sync-CheckboxesFromState {
     $chkRestore.IsChecked     = [bool]$sync.OptRestore
@@ -2049,48 +2597,94 @@ function Sync-CheckboxesFromState {
     $chkWinSxS.IsChecked      = [bool]$sync.OptWinSxS
     $chkNetPrint.IsChecked    = [bool]$sync.OptNetPrint
     $chkSfcDism.IsChecked     = [bool]$sync.OptSfcDism
-    $chkShutdown.IsChecked    = [bool]$sync.OptShutdown
+    $chkRestartExp.IsChecked  = [bool]$sync.OptRestartExplorer
+    $chkAutoSaveLog.IsChecked = [bool]$sync.OptAutoSaveLog
+    Update-PostActionVisual
+    Update-LogFilterVisual
 }
 
 function Read-CheckboxesToState {
-    $sync.OptRestore     = [bool]$chkRestore.IsChecked
-    $sync.OptWinUtil     = [bool]$chkWinUtil.IsChecked
-    $sync.OptPolicies    = [bool]$chkPolicies.IsChecked
-    $sync.OptProvisioned = [bool]$chkProvisioned.IsChecked
-    $sync.OptHiber       = [bool]$chkHiber.IsChecked
-    $sync.OptProfiles    = [bool]$chkProfiles.IsChecked
-    $sync.OptVisuals     = [bool]$chkVisuals.IsChecked
-    $sync.OptBrowsers    = [bool]$chkBrowsers.IsChecked
-    $sync.OptHistory     = [bool]$chkHistory.IsChecked
-    $sync.OptSysClean    = [bool]$chkSysClean.IsChecked
-    $sync.OptWinSxS      = [bool]$chkWinSxS.IsChecked
-    $sync.OptNetPrint    = [bool]$chkNetPrint.IsChecked
-    $sync.OptSfcDism     = [bool]$chkSfcDism.IsChecked
-    $sync.OptShutdown    = [bool]$chkShutdown.IsChecked
+    $sync.OptRestore         = [bool]$chkRestore.IsChecked
+    $sync.OptWinUtil         = [bool]$chkWinUtil.IsChecked
+    $sync.OptPolicies        = [bool]$chkPolicies.IsChecked
+    $sync.OptProvisioned     = [bool]$chkProvisioned.IsChecked
+    $sync.OptHiber           = [bool]$chkHiber.IsChecked
+    $sync.OptProfiles        = [bool]$chkProfiles.IsChecked
+    $sync.OptVisuals         = [bool]$chkVisuals.IsChecked
+    $sync.OptBrowsers        = [bool]$chkBrowsers.IsChecked
+    $sync.OptHistory         = [bool]$chkHistory.IsChecked
+    $sync.OptSysClean        = [bool]$chkSysClean.IsChecked
+    $sync.OptWinSxS          = [bool]$chkWinSxS.IsChecked
+    $sync.OptNetPrint        = [bool]$chkNetPrint.IsChecked
+    $sync.OptSfcDism         = [bool]$chkSfcDism.IsChecked
+    $sync.OptRestartExplorer = [bool]$chkRestartExp.IsChecked
+    $sync.OptAutoSaveLog     = [bool]$chkAutoSaveLog.IsChecked
+    $sync.OptShutdown        = ($sync.PostAction -eq 'shutdown')
 }
 
-$bc = [System.Windows.Media.BrushConverter]::new()
-$brushes = @{
-    WaitBg    = $bc.ConvertFromString('#1A1D24'); WaitBd   = $bc.ConvertFromString('#2A2F3A'); WaitFg   = $bc.ConvertFromString('#9CA3AF')
-    RunBg     = $bc.ConvertFromString('#172554'); RunBd    = $bc.ConvertFromString('#3B82F6'); RunFg    = $bc.ConvertFromString('#93C5FD')
-    DoneBg    = $bc.ConvertFromString('#122B1E'); DoneBd   = $bc.ConvertFromString('#22C55E'); DoneFg   = $bc.ConvertFromString('#86EFAC')
-    SkipFg    = $bc.ConvertFromString('#6B7280')
-    CancelBg  = $bc.ConvertFromString('#2E1F14'); CancelBd = $bc.ConvertFromString('#F59E0B'); CancelFg = $bc.ConvertFromString('#FCD34D')
-    BlueAct   = $bc.ConvertFromString('#2563EB'); White    = $bc.ConvertFromString('#FFFFFF'); Transp   = [System.Windows.Media.Brushes]::Transparent
-    LocalBg   = $bc.ConvertFromString('#172033'); LocalBd  = $bc.ConvertFromString('#2B3F66'); LocalDot = $bc.ConvertFromString('#60A5FA'); LocalFg = $bc.ConvertFromString('#93C5FD')
+function Set-ControlsEnabled([bool]$Enabled) {
+    foreach ($c in $allCheckboxes)  { $c.IsEnabled = $Enabled }
+    foreach ($p in $allPresets)     { $p.IsEnabled = $Enabled }
+    foreach ($b in $allPostButtons) { $b.IsEnabled = $Enabled }
+    $btnStart.IsEnabled        = $Enabled
+    $btnAudit.IsEnabled        = $Enabled
+    $btnCacheWinUtil.IsEnabled = $Enabled -and (-not $script:isCachingWinUtil)
 }
 
-if ($srcMode -ne 'usb') {
-    $badgeSource.Background    = $brushes.LocalBg
-    $badgeSource.BorderBrush   = $brushes.LocalBd
-    $badgeDot.Fill             = $brushes.LocalDot
-    $txtSourceBadge.Foreground = $brushes.LocalFg
+function Stop-ActiveChildProcess {
+    $p = $sync.ActiveProc
+    if ($p) {
+        try {
+            if (-not $p.HasExited) {
+                $tk = New-Object System.Diagnostics.ProcessStartInfo
+                $tk.FileName        = 'taskkill.exe'
+                $tk.Arguments       = "/T /F /PID $($p.Id)"
+                $tk.WindowStyle     = [System.Diagnostics.ProcessWindowStyle]::Hidden
+                $tk.CreateNoWindow  = $true
+                $tk.UseShellExecute = $false
+                $tp = [System.Diagnostics.Process]::Start($tk)
+                if ($tp) { $tp.WaitForExit(3000) | Out-Null }
+                if (-not $p.HasExited) { $p.Kill() }
+            }
+        } catch {}
+    }
 }
 
-$script:shutSeconds  = 20
-$script:shutActive   = $false
-$script:workerPs     = $null
-$script:workerHandle = $null
+function Invoke-CompletionNotify([bool]$IsWarning) {
+    try {
+        if ($IsWarning) {
+            [System.Media.SystemSounds]::Exclamation.Play()
+        } else {
+            [System.Media.SystemSounds]::Asterisk.Play()
+        }
+    } catch {}
+    try {
+        if ('AutoDebloaterNative' -as [type]) {
+            $helper = New-Object System.Windows.Interop.WindowInteropHelper($window)
+            if ($helper.Handle -ne [IntPtr]::Zero) {
+                [AutoDebloaterNative]::FlashTaskbar($helper.Handle)
+            }
+        }
+    } catch {}
+}
+
+function Invoke-GuiAutoSaveLog {
+    if (-not [bool]$chkAutoSaveLog.IsChecked) { return }
+    if ($sync.LogAll.Count -eq 0) { return }
+    $t = $L[$sync.Lang]
+    if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
+        try {
+            $logsDir  = Join-Path $srcPath 'Logs'
+            if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+            $fileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
+            $fullOut  = Join-Path $logsDir $fileName
+            [System.IO.File]::WriteAllLines($fullOut, $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            Add-UiLogLine ([string]::Format($t.LogAutoLogOk, $fullOut)) $true
+            return
+        } catch {}
+    }
+    Add-UiLogLine $t.LogAutoLogSkip $true
+}
 
 function Set-StepVisual($box, $lbl, $state) {
     $t = $L[$sync.Lang]
@@ -2113,6 +2707,15 @@ function Update-DynamicLabels {
         } else {
             $txtStatus.Text = $tpl
         }
+    }
+
+    if ($script:uiStopwatch) {
+        $el = $script:uiStopwatch.Elapsed
+        $mm = [int][math]::Floor($el.TotalMinutes)
+        $ss = $el.Seconds
+        $txtTimerStat.Text = [string]::Format($t.StatTime, ('{0:00}:{1:00}' -f $mm, $ss))
+    } else {
+        $txtTimerStat.Text = [string]::Format($t.StatTime, '00:00')
     }
 
     if ($sync.ProfilesTotal -gt 0) {
@@ -2143,10 +2746,20 @@ function Apply-Language($lang) {
     $t = $L[$lang]
 
     $window.Title = "$($t.Title) v$appVersion"
-    $cfgStr = if ($hasConfig) { $t.CfgAuto } else { $t.CfgInter }
-    if ($hasLocalWinUtil) { $cfgStr += $t.CfgLocalTag }
+    $cfgStr = if ($sync.HasConfig) { $t.CfgAuto } else { $t.CfgInter }
+    if ($sync.HasLocalWinUtil) { $cfgStr += $t.CfgLocalTag }
     $txtConfigStatus.Text = $cfgStr
     $txtSysInfo.Text      = [string]::Format($t.SysInfoFmt, $pcName, $osShortName, $osBuild, $sysDrive, $freeGBStart)
+
+    $btnCacheWinUtil.Content = if ($script:isCachingWinUtil) { $t.BtnCachingWU } else { $t.BtnCacheWinUtil }
+    $btnCacheWinUtil.ToolTip = $t.TipCacheWinUtil
+    $btnRestartExp.Content   = $t.BtnRestartExp
+    $btnRestartExp.ToolTip   = $t.TipBtnRestExp
+    $btnSysRestore.Content   = $t.BtnSysRestore
+    $btnSysRestore.ToolTip   = $t.TipBtnSysRest
+    $btnOpenFolder.Content   = $t.BtnOpenFolder
+    $btnOpenFolder.ToolTip   = $t.TipBtnOpenFold
+    $btnVersion.ToolTip      = $t.TipVersionCheck
 
     switch ($srcMode) {
         'usb'     { $txtSourceBadge.Text = $t.BadgeUsb }
@@ -2187,7 +2800,7 @@ function Apply-Language($lang) {
     $chkWinSxS.Content      = $t.ChkWinSxS
     $chkNetPrint.Content    = $t.ChkNetPrint
     $chkSfcDism.Content     = $t.ChkSfcDism
-    $chkShutdown.Content    = $t.ChkShutdown
+    $chkRestartExp.Content  = $t.ChkRestartExp
 
     $chkRestore.ToolTip     = $t.TipRestore
     $chkWinUtil.ToolTip     = $t.TipWinUtil
@@ -2202,20 +2815,34 @@ function Apply-Language($lang) {
     $chkWinSxS.ToolTip      = $t.TipWinSxS
     $chkNetPrint.ToolTip    = $t.TipNetPrint
     $chkSfcDism.ToolTip     = $t.TipSfcDism
-    $chkShutdown.ToolTip    = $t.TipShutdown
+    $chkRestartExp.ToolTip  = $t.TipRestartExp
+
+    $txtPostActLabel.Text   = $t.PostActLabel
+    $postActPanel.ToolTip   = $t.TipPostAction
+    $btnActNone.Content     = $t.PostActNone
+    $btnActReboot.Content   = $t.PostActReboot
+    $btnActShutdown.Content = $t.PostActShutdown
+    $chkAutoSaveLog.Content = $t.ChkAutoSaveLog
+    $chkAutoSaveLog.ToolTip = $t.TipAutoSaveLog
+
+    $txtLogFilterLbl.Text   = $t.LogFilterLabel
+    $btnLogAll.Content      = $t.LogFilterAll
+    $btnLogCompact.Content  = $t.LogFilterCompact
+    $btnLogSummary.Content  = $t.LogFilterSummary
 
     $btnCopyLog.Content     = $t.BtnCopyLog
     $btnSaveLog.Content     = $t.BtnSaveLog
     $btnClose.Content       = $t.BtnClose
+    $btnStop.Content        = if ($sync.CancelRequested) { $t.BtnStopping } else { $t.BtnStop }
 
     if ($sync.IsRunning -and $sync.IsAuditMode) {
         $btnAudit.Content = $t.BtnAuditing
-        $btnStart.Content = $t.BtnStart
+        $btnStart.Content = if ($script:hasCompletedOnce) { $t.BtnRunAgain } else { $t.BtnStart }
     } elseif ($sync.IsRunning) {
         $btnStart.Content = $t.BtnRunning
         $btnAudit.Content = $t.BtnAudit
-    } elseif ($sync.IsFinished) {
-        $btnStart.Content = $t.BtnFinished
+    } elseif ($script:hasCompletedOnce) {
+        $btnStart.Content = $t.BtnRunAgain
         $btnAudit.Content = $t.BtnAudit
     } else {
         $btnStart.Content = $t.BtnStart
@@ -2223,7 +2850,8 @@ function Apply-Language($lang) {
     }
 
     if ($script:shutActive) {
-        $btnCancelShut.Content = [string]::Format($t.BtnCancelShut, $script:shutSeconds)
+        $cKey = if ($script:activePowerMode -eq 'reboot') { 'BtnCancelReboot' } else { 'BtnCancelShut' }
+        $btnCancelShut.Content = [string]::Format($t[$cKey], $script:shutSeconds)
     }
 
     if ($script:availableUpdate -and $script:availableUpdate.Available) {
@@ -2254,34 +2882,45 @@ $savePresetTimer.Add_Tick({
 })
 
 function Start-BackgroundJob([bool]$AuditOnly) {
-    if ($sync.IsRunning) { return }
-    if ((-not $AuditOnly) -and $sync.IsFinished) { return }
+    if ($sync.IsRunning -or $script:isUpdatingNow -or $script:shutActive) { return }
 
     if (-not $AuditOnly) {
         Read-CheckboxesToState
         $anyTask = ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or
                     $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptBrowsers -or
                     $sync.OptHistory -or $sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or
-                    $sync.OptSfcDism -or $sync.OptShutdown)
+                    $sync.OptSfcDism -or $sync.OptRestartExplorer -or ($sync.PostAction -ne 'none'))
         if (-not $anyTask) {
             $sync.StatusKey  = 'StNoOpt'
             $sync.StatusArgs = @()
             Update-DynamicLabels
             return
         }
+        $sync.Step1         = 'wait'
+        $sync.Step2         = 'wait'
+        $sync.Step3         = 'wait'
+        $sync.Step4         = 'wait'
+        $sync.ProfilesDone  = 0
+        $sync.ProfilesTotal = 0
+        $sync.FreedMB       = -1.0
+        $sync.IsFinished    = $false
     }
 
-    $sync.IsAuditMode   = $AuditOnly
-    $sync.AuditFinished = $false
-    $sync.HasError      = $false
-    $sync.IsRunning     = $true
-    $sync.Progress      = 0
-    $prgMain.Foreground = $brushes.RunBd
+    $sync.IsAuditMode     = $AuditOnly
+    $sync.AuditFinished   = $false
+    $sync.HasError        = $false
+    $sync.CancelRequested = $false
+    $sync.WasCancelled    = $false
+    $sync.IsRunning       = $true
+    $sync.Progress        = 0
+    $prgMain.Foreground   = $brushes.RunBd
+    $script:uiStopwatch   = [System.Diagnostics.Stopwatch]::StartNew()
 
-    foreach ($c in $allCheckboxes) { $c.IsEnabled = $false }
-    foreach ($p in $allPresets)    { $p.IsEnabled = $false }
-    $btnStart.IsEnabled = $false
-    $btnAudit.IsEnabled = $false
+    Set-StayAwake $true
+    Set-ControlsEnabled $false
+    $btnStop.Content    = $L[$sync.Lang].BtnStop
+    $btnStop.IsEnabled  = $true
+    $btnStop.Visibility = 'Visible'
 
     if ($AuditOnly) {
         $btnAudit.Content = $L[$sync.Lang].BtnAuditing
@@ -2296,11 +2935,19 @@ function Start-BackgroundJob([bool]$AuditOnly) {
 }
 
 $pollTimer.Add_Tick({
-    $msg = $null
+    $item = $null
     $appended = $false
-    while ($sync.LogQueue.TryDequeue([ref]$msg)) {
-        $txtLog.AppendText("$msg`r`n")
-        $appended = $true
+    while ($sync.LogQueue.TryDequeue([ref]$item)) {
+        if ($item -is [string]) {
+            $entry = [pscustomobject]@{ Text = $item; Verbose = $false; Summary = $true }
+        } else {
+            $entry = $item
+        }
+        $script:uiLogEntries.Add($entry)
+        if (Test-LogEntryVisible $entry) {
+            $txtLog.AppendText("$($entry.Text)`r`n")
+            $appended = $true
+        }
     }
     if ($appended) { $txtLog.ScrollToEnd() }
 
@@ -2309,44 +2956,71 @@ $pollTimer.Add_Tick({
 
     if (-not $sync.IsRunning) {
         $pollTimer.Stop()
+        Set-StayAwake $false
+        if ($script:uiStopwatch) { $script:uiStopwatch.Stop() }
+
         if ($script:workerPs) {
             try { $script:workerPs.EndInvoke($script:workerHandle) } catch {}
             $script:workerPs.Dispose()
             $script:workerPs = $null
         }
 
-        if ($sync.IsAuditMode -and $sync.AuditFinished) {
-            $sync.IsAuditMode = $false
+        $btnStop.Visibility = 'Collapsed'
+        $wasAudit = $sync.IsAuditMode
+
+        if ($sync.WasCancelled) {
+            $sync.IsAuditMode   = $false
+            $prgMain.Foreground = $brushes.CancelBd
+            $sync.StatusKey     = 'StCancelled'
+            $sync.StatusArgs    = @()
+            $btnAudit.Content   = $L[$sync.Lang].BtnAudit
+            $btnStart.Content   = if ($script:hasCompletedOnce) { $L[$sync.Lang].BtnRunAgain } else { $L[$sync.Lang].BtnStart }
+            Set-ControlsEnabled $true
+            Invoke-GuiAutoSaveLog
+            Invoke-CompletionNotify $true
+            Update-DynamicLabels
+        } elseif ($wasAudit -and $sync.AuditFinished) {
+            $sync.IsAuditMode   = $false
             $prgMain.Foreground = if ($sync.HasError) { $brushes.CancelBd } else { $brushes.DoneBd }
             $btnAudit.Content   = $L[$sync.Lang].BtnAudit
-            $btnAudit.IsEnabled = $true
-            if (-not $sync.IsFinished) {
-                foreach ($c in $allCheckboxes) { $c.IsEnabled = $true }
-                foreach ($p in $allPresets)    { $p.IsEnabled = $true }
-                $btnStart.IsEnabled = $true
-            }
+            $btnStart.Content   = if ($script:hasCompletedOnce) { $L[$sync.Lang].BtnRunAgain } else { $L[$sync.Lang].BtnStart }
+            Set-ControlsEnabled $true
+            Invoke-GuiAutoSaveLog
+            Invoke-CompletionNotify ([bool]$sync.HasError)
             Update-DynamicLabels
         } elseif ($sync.IsFinished) {
-            $prgMain.Foreground = $brushes.DoneBd
-            $btnStart.Content   = $L[$sync.Lang].BtnFinished
-            $btnAudit.IsEnabled = $true
+            $script:hasCompletedOnce = $true
+            $prgMain.Foreground = if ($sync.HasError) { $brushes.CancelBd } else { $brushes.DoneBd }
+            $btnStart.Content   = $L[$sync.Lang].BtnRunAgain
+            $btnAudit.Content   = $L[$sync.Lang].BtnAudit
 
-            if ($sync.OptShutdown) {
-                $script:shutActive  = $true
-                $script:shutSeconds = 20
-                $sync.Step4         = 'run'
-                $sync.StatusKey     = 'StDoneShut'
-                $sync.StatusArgs    = @(20)
+            Invoke-GuiAutoSaveLog
+            Invoke-CompletionNotify ([bool]$sync.HasError)
+
+            if ($sync.PostAction -eq 'shutdown' -or $sync.PostAction -eq 'reboot') {
+                $script:shutActive      = $true
+                $script:activePowerMode = $sync.PostAction
+                $script:shutSeconds     = 20
+                $sync.Step4             = 'run'
+                $sync.StatusKey         = if ($sync.PostAction -eq 'reboot') { 'StDoneReboot' } else { 'StDoneShut' }
+                $sync.StatusArgs        = @(20)
                 $btnClose.Visibility      = 'Collapsed'
-                $btnCancelShut.Content    = [string]::Format($L[$sync.Lang].BtnCancelShut, 20)
+                $cKey = if ($sync.PostAction -eq 'reboot') { 'BtnCancelReboot' } else { 'BtnCancelShut' }
+                $btnCancelShut.Content    = [string]::Format($L[$sync.Lang][$cKey], 20)
+                $btnCancelShut.IsEnabled  = $true
                 $btnCancelShut.Visibility = 'Visible'
                 Update-DynamicLabels
-                shutdown /s /t 20 /c "AutoDebloaterUI finished. Shutting down in 20 seconds..."
+                if ($sync.PostAction -eq 'reboot') {
+                    shutdown /r /t 20 /c "AutoDebloaterUI finished. Rebooting in 20 seconds..."
+                } else {
+                    shutdown /s /t 20 /c "AutoDebloaterUI finished. Shutting down in 20 seconds..."
+                }
                 $shutTimer.Start()
             } else {
                 $sync.Step4      = 'skip'
                 $sync.StatusKey  = 'StDoneStay'
                 $sync.StatusArgs = @()
+                Set-ControlsEnabled $true
                 Update-DynamicLabels
             }
         }
@@ -2358,17 +3032,19 @@ $shutTimer.Add_Tick({
     if ($script:shutSeconds -le 3 -and -not $script:cleanupTriggered) {
         Invoke-SelfCleanup
     }
+    $isReb = ($script:activePowerMode -eq 'reboot')
     if ($script:shutSeconds -le 0) {
         $shutTimer.Stop()
         $btnCancelShut.IsEnabled = $false
         $sync.Step4      = 'done'
-        $sync.StatusKey  = 'StShutNow'
+        $sync.StatusKey  = if ($isReb) { 'StRebootNow' } else { 'StShutNow' }
         $sync.StatusArgs = @()
         Update-DynamicLabels
     } else {
-        $sync.StatusKey  = 'StDoneShut'
+        $sync.StatusKey  = if ($isReb) { 'StDoneReboot' } else { 'StDoneShut' }
         $sync.StatusArgs = @($script:shutSeconds)
-        $btnCancelShut.Content = [string]::Format($L[$sync.Lang].BtnCancelShut, $script:shutSeconds)
+        $cKey = if ($isReb) { 'BtnCancelReboot' } else { 'BtnCancelShut' }
+        $btnCancelShut.Content = [string]::Format($L[$sync.Lang][$cKey], $script:shutSeconds)
         Update-DynamicLabels
     }
 })
@@ -2376,29 +3052,41 @@ $shutTimer.Add_Tick({
 $btnLangRU.Add_Click({ Apply-Language 'RU' })
 $btnLangEN.Add_Click({ Apply-Language 'EN' })
 
-$btnPresetSafe.Add_Click({  if (-not $sync.IsRunning -and -not $sync.IsFinished) { Set-SyncPreset 'safe';  Sync-CheckboxesFromState } })
-$btnPresetFull.Add_Click({  if (-not $sync.IsRunning -and -not $sync.IsFinished) { Set-SyncPreset 'full';  Sync-CheckboxesFromState } })
-$btnPresetClean.Add_Click({ if (-not $sync.IsRunning -and -not $sync.IsFinished) { Set-SyncPreset 'clean'; Sync-CheckboxesFromState } })
+$btnPresetSafe.Add_Click({  if (-not $sync.IsRunning) { Set-SyncPreset 'safe';  Sync-CheckboxesFromState } })
+$btnPresetFull.Add_Click({  if (-not $sync.IsRunning) { Set-SyncPreset 'full';  Sync-CheckboxesFromState } })
+$btnPresetClean.Add_Click({ if (-not $sync.IsRunning) { Set-SyncPreset 'clean'; Sync-CheckboxesFromState } })
+
+$btnActNone.Add_Click({     if (-not $sync.IsRunning) { $sync.PostAction = 'none';     $sync.OptShutdown = $false; Update-PostActionVisual } })
+$btnActReboot.Add_Click({   if (-not $sync.IsRunning) { $sync.PostAction = 'reboot';   $sync.OptShutdown = $false; Update-PostActionVisual } })
+$btnActShutdown.Add_Click({ if (-not $sync.IsRunning) { $sync.PostAction = 'shutdown'; $sync.OptShutdown = $true;  Update-PostActionVisual } })
+
+$btnLogAll.Add_Click({     $sync.LogFilter = 'all';     Update-LogFilterVisual; Render-LogFromFilter })
+$btnLogCompact.Add_Click({ $sync.LogFilter = 'compact'; Update-LogFilterVisual; Render-LogFromFilter })
+$btnLogSummary.Add_Click({ $sync.LogFilter = 'summary'; Update-LogFilterVisual; Render-LogFromFilter })
 
 $btnSavePreset.Add_Click({
     if ($sync.IsRunning) { return }
     Read-CheckboxesToState
     $payload = [ordered]@{
-        Lang           = $sync.Lang
-        OptRestore     = $sync.OptRestore
-        OptWinUtil     = $sync.OptWinUtil
-        OptPolicies    = $sync.OptPolicies
-        OptProvisioned = $sync.OptProvisioned
-        OptHiber       = $sync.OptHiber
-        OptProfiles    = $sync.OptProfiles
-        OptVisuals     = $sync.OptVisuals
-        OptBrowsers    = $sync.OptBrowsers
-        OptHistory     = $sync.OptHistory
-        OptSysClean    = $sync.OptSysClean
-        OptWinSxS      = $sync.OptWinSxS
-        OptNetPrint    = $sync.OptNetPrint
-        OptSfcDism     = $sync.OptSfcDism
-        OptShutdown    = $sync.OptShutdown
+        Lang               = $sync.Lang
+        OptRestore         = $sync.OptRestore
+        OptWinUtil         = $sync.OptWinUtil
+        OptPolicies        = $sync.OptPolicies
+        OptProvisioned     = $sync.OptProvisioned
+        OptHiber           = $sync.OptHiber
+        OptProfiles        = $sync.OptProfiles
+        OptVisuals         = $sync.OptVisuals
+        OptBrowsers        = $sync.OptBrowsers
+        OptHistory         = $sync.OptHistory
+        OptSysClean        = $sync.OptSysClean
+        OptWinSxS          = $sync.OptWinSxS
+        OptNetPrint        = $sync.OptNetPrint
+        OptSfcDism         = $sync.OptSfcDism
+        OptRestartExplorer = $sync.OptRestartExplorer
+        OptAutoSaveLog     = $sync.OptAutoSaveLog
+        PostAction         = $sync.PostAction
+        OptShutdown        = ($sync.PostAction -eq 'shutdown')
+        LogFilter          = $sync.LogFilter
     }
     try {
         if (-not $srcPath -or -not (Test-Path -LiteralPath $srcPath)) { throw 'Source path unavailable' }
@@ -2421,6 +3109,103 @@ $btnSavePreset.Add_Click({
 $btnStart.Add_Click({ Start-BackgroundJob $false })
 $btnAudit.Add_Click({ Start-BackgroundJob $true })
 
+$btnStop.Add_Click({
+    if (-not $sync.IsRunning) { return }
+    $sync.CancelRequested = $true
+    $btnStop.IsEnabled    = $false
+    $btnStop.Content      = $L[$sync.Lang].BtnStopping
+    $sync.StatusKey       = 'StStopping'
+    $sync.StatusArgs      = @()
+    Update-DynamicLabels
+    Stop-ActiveChildProcess
+})
+
+# Быстрые утилиты в верхней инфо-панели
+$cacheTimer = New-Object System.Windows.Threading.DispatcherTimer
+$cacheTimer.Interval = [TimeSpan]::FromMilliseconds(180)
+$cacheTimer.Add_Tick({
+    if ($script:cacheHandle -and $script:cacheHandle.IsCompleted) {
+        $cacheTimer.Stop()
+        $res = $null
+        try {
+            $res = $script:cachePs.EndInvoke($script:cacheHandle) | Select-Object -First 1
+        } catch {
+            $res = @{ Success = $false; Error = $_.Exception.Message }
+        } finally {
+            if ($script:cachePs) { $script:cachePs.Dispose(); $script:cachePs = $null }
+            $script:cacheHandle = $null
+        }
+        $script:isCachingWinUtil   = $false
+        $btnCacheWinUtil.Content   = $L[$sync.Lang].BtnCacheWinUtil
+        $btnCacheWinUtil.IsEnabled = (-not $sync.IsRunning)
+        $t = $L[$sync.Lang]
+
+        if ($res -and $res.Success) {
+            $sync.HasLocalWinUtil = $true
+            $cfgStr = if ($sync.HasConfig) { $t.CfgAuto } else { $t.CfgInter }
+            $txtConfigStatus.Text = $cfgStr + $t.CfgLocalTag
+            $sync.StatusKey  = 'StCacheWUOk'
+            $sync.StatusArgs = @()
+            Add-UiLogLine ([string]::Format($t.LogCacheWUOk, "$($res.Path) ($($res.SizeKB) KB)")) $true
+        } else {
+            $err = if ($res -and $res.Error) { $res.Error } else { 'Unknown error' }
+            $sync.StatusKey  = 'StCacheWUErr'
+            $sync.StatusArgs = @($err)
+            Add-UiLogLine ([string]::Format($t.LogCacheWUErr, $err)) $true
+        }
+        Update-DynamicLabels
+    }
+})
+
+$btnCacheWinUtil.Add_Click({
+    if ($script:isCachingWinUtil -or $sync.IsRunning) { return }
+    $script:isCachingWinUtil   = $true
+    $btnCacheWinUtil.IsEnabled = $false
+    $btnCacheWinUtil.Content   = $L[$sync.Lang].BtnCachingWU
+    $sync.StatusKey  = 'StCacheWUStart'
+    $sync.StatusArgs = @()
+    Update-DynamicLabels
+
+    $script:cachePs = [powershell]::Create()
+    $null = $script:cachePs.AddScript($winUtilCacheScript).AddArgument($srcPath).AddArgument($workDir).AddArgument($appVersion)
+    $script:cacheHandle = $script:cachePs.BeginInvoke()
+    $cacheTimer.Start()
+})
+
+$btnRestartExp.Add_Click({
+    try {
+        Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 600
+        if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+            Start-Process 'explorer.exe'
+        }
+        $sync.StatusKey  = 'StExpRestarted'
+        $sync.StatusArgs = @()
+        Update-DynamicLabels
+    } catch {}
+})
+
+$btnSysRestore.Add_Click({
+    try {
+        $rstrui = Join-Path $sysRoot 'System32\rstrui.exe'
+        if (Test-Path -LiteralPath $rstrui) {
+            Start-Process -FilePath $rstrui
+        } else {
+            Start-Process -FilePath 'rstrui.exe'
+        }
+    } catch {}
+})
+
+$btnOpenFolder.Add_Click({
+    if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
+        try { Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$srcPath`"" } catch {}
+    } else {
+        $sync.StatusKey  = 'StFolderErr'
+        $sync.StatusArgs = @()
+        Update-DynamicLabels
+    }
+})
+
 $btnCopyLog.Add_Click({
     if ($txtLog.Text) {
         try {
@@ -2433,13 +3218,17 @@ $btnCopyLog.Add_Click({
 })
 
 $btnSaveLog.Add_Click({
-    if (-not $txtLog.Text) { return }
+    if ($sync.LogAll.Count -eq 0 -and (-not $txtLog.Text)) { return }
     $dlg = New-Object Microsoft.Win32.SaveFileDialog
     $dlg.Filter   = 'Text files (*.txt)|*.txt|Log files (*.log)|*.log|All files (*.*)|*.*'
     $dlg.FileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
     if ($dlg.ShowDialog() -eq $true) {
         try {
-            [System.IO.File]::WriteAllText($dlg.FileName, $txtLog.Text, [System.Text.UTF8Encoding]::new($true))
+            if ($sync.LogAll.Count -gt 0) {
+                [System.IO.File]::WriteAllLines($dlg.FileName, $sync.LogAll, [System.Text.UTF8Encoding]::new($true))
+            } else {
+                [System.IO.File]::WriteAllText($dlg.FileName, $txtLog.Text, [System.Text.UTF8Encoding]::new($true))
+            }
             $sync.StatusKey  = 'StLogSaved'
             $sync.StatusArgs = @([System.IO.Path]::GetFileName($dlg.FileName))
             Update-DynamicLabels
@@ -2450,28 +3239,31 @@ $btnSaveLog.Add_Click({
 $btnCancelShut.Add_Click({
     if ($script:shutActive) {
         $shutTimer.Stop()
-        $script:shutActive = $false
+        $isReb = ($script:activePowerMode -eq 'reboot')
+        $script:shutActive      = $false
+        $script:activePowerMode = 'none'
         shutdown /a >$null 2>&1
         $sync.Step4      = 'cancel'
-        $sync.StatusKey  = 'StShutCancel'
+        $sync.StatusKey  = if ($isReb) { 'StRebootCancel' } else { 'StShutCancel' }
         $sync.StatusArgs = @()
-        Update-DynamicLabels
-        $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $($L[$sync.Lang].LogShutCancel)`r`n")
-        $txtLog.ScrollToEnd()
+        Add-UiLogLine ($L[$sync.Lang][$(if ($isReb) { 'LogRebootCancel' } else { 'LogShutCancel' })]) $true
         $btnCancelShut.Visibility = 'Collapsed'
         $btnClose.Visibility      = 'Visible'
+        Set-ControlsEnabled $true
+        Update-DynamicLabels
     }
 })
 
 $btnClose.Add_Click({ $window.Close() })
 
-
-$script:availableUpdate  = $null
-$script:updCheckPs       = $null
-$script:updCheckHandle   = $null
-$script:updDlPs          = $null
-$script:updDlHandle      = $null
-$script:isUpdatingNow    = $false
+# ================= АВТООБНОВЛЕНИЕ (GUI-ДИАЛОГ + РУЧНАЯ ПРОВЕРКА) =================
+$script:availableUpdate   = $null
+$script:updCheckPs        = $null
+$script:updCheckHandle    = $null
+$script:updDlPs           = $null
+$script:updDlHandle       = $null
+$script:isUpdatingNow     = $false
+$script:manualUpdateCheck = $false
 
 function Show-UpdatePrompt($updInfo) {
     $t = $L[$sync.Lang]
@@ -2579,10 +3371,8 @@ $updDlTimer.Add_Tick({
             $sync.StatusKey     = 'StUpdDone'
             $sync.StatusArgs    = @($script:availableUpdate.Tag)
             Update-DynamicLabels
-            $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdOk, $res.Path))`r`n")
-            $txtLog.ScrollToEnd()
+            Add-UiLogLine ([string]::Format($t.LogUpdOk, $res.Path)) $true
 
-            # Не удаляем рабочую папку старым процессом, чтобы не помешать запуску новой версии
             $script:skipSelfCleanup = $true
             $escTarget = $res.Path.Replace("'", "''")
             $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -2599,15 +3389,9 @@ $updDlTimer.Add_Tick({
             $sync.StatusKey     = 'StUpdFailed'
             $sync.StatusArgs    = @()
             Update-DynamicLabels
-            $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdErr, $errText))`r`n")
-            $txtLog.ScrollToEnd()
+            Add-UiLogLine ([string]::Format($t.LogUpdErr, $errText)) $true
 
-            if (-not $sync.IsFinished) {
-                foreach ($c in $allCheckboxes) { $c.IsEnabled = $true }
-                foreach ($p in $allPresets)    { $p.IsEnabled = $true }
-                $btnStart.IsEnabled = $true
-            }
-            $btnAudit.IsEnabled       = $true
+            Set-ControlsEnabled $true
             $btnUpdateBadge.IsEnabled = $true
 
             $msg = [string]::Format($t.UpdErrOpenMsg, $errText, $script:availableUpdate.Tag)
@@ -2624,10 +3408,7 @@ function Start-AutoUpdate {
     $script:isUpdatingNow = $true
     $t = $L[$sync.Lang]
 
-    foreach ($c in $allCheckboxes) { $c.IsEnabled = $false }
-    foreach ($p in $allPresets)    { $p.IsEnabled = $false }
-    $btnStart.IsEnabled       = $false
-    $btnAudit.IsEnabled       = $false
+    Set-ControlsEnabled $false
     $btnUpdateBadge.IsEnabled = $false
 
     $prgMain.IsIndeterminate = $true
@@ -2635,8 +3416,7 @@ function Start-AutoUpdate {
     $sync.StatusKey          = 'StUpdDownloading'
     $sync.StatusArgs         = @($script:availableUpdate.Tag)
     Update-DynamicLabels
-    $txtLog.AppendText("[$((Get-Date).ToString('HH:mm:ss'))] $([string]::Format($t.LogUpdStart, $script:availableUpdate.Tag))`r`n")
-    $txtLog.ScrollToEnd()
+    Add-UiLogLine ([string]::Format($t.LogUpdStart, $script:availableUpdate.Tag)) $true
 
     $script:updDlPs = [powershell]::Create()
     $null = $script:updDlPs.AddScript($updateDownloadScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($script:availableUpdate.Tag).AddArgument($script:availableUpdate.VersionStr).AddArgument($appVersion).AddArgument($srcFullPath)
@@ -2644,11 +3424,31 @@ function Start-AutoUpdate {
     $updDlTimer.Start()
 }
 
+function Start-UpdateCheck([bool]$IsManual) {
+    if ($script:updCheckHandle -or $script:isUpdatingNow) { return }
+    $script:manualUpdateCheck = $IsManual
+    if ($IsManual -and (-not $sync.IsRunning)) {
+        $sync.StatusKey  = 'StUpdChecking'
+        $sync.StatusArgs = @()
+        Update-DynamicLabels
+    }
+    $script:updCheckPs = [powershell]::Create()
+    $null = $script:updCheckPs.AddScript($updateCheckScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($appVersion)
+    $script:updCheckHandle = $script:updCheckPs.BeginInvoke()
+    $updCheckTimer.Start()
+}
+
 $btnUpdateBadge.Add_Click({
     if ($script:availableUpdate -and $script:availableUpdate.Available -and (-not $sync.IsRunning) -and (-not $script:isUpdatingNow)) {
         if (Show-UpdatePrompt $script:availableUpdate) {
             Start-AutoUpdate
         }
+    }
+})
+
+$btnVersion.Add_Click({
+    if (-not $sync.IsRunning -and -not $script:isUpdatingNow) {
+        Start-UpdateCheck $true
     }
 })
 
@@ -2666,17 +3466,28 @@ $updCheckTimer.Add_Tick({
             $script:updCheckHandle = $null
         }
 
+        $wasManual = $script:manualUpdateCheck
+        $script:manualUpdateCheck = $false
+
         if ($res -and $res.Available) {
-            $script:availableUpdate = $res
+            $script:availableUpdate    = $res
             $btnUpdateBadge.Content    = [string]::Format($L[$sync.Lang].UpdBadge, $res.Tag)
             $btnUpdateBadge.Visibility = 'Visible'
 
-            # Показываем всплывающее окно, только если пользователь сейчас не запустил задачу
-            if ((-not $sync.IsRunning) -and (-not $sync.IsFinished) -and (-not $script:isUpdatingNow)) {
+            if ((-not $sync.IsRunning) -and (-not $script:isUpdatingNow)) {
                 if (Show-UpdatePrompt $res) {
                     Start-AutoUpdate
                 }
             }
+        } elseif ($wasManual -and (-not $sync.IsRunning)) {
+            if ($res -and $res.Checked) {
+                $sync.StatusKey  = 'StUpdLatest'
+                $sync.StatusArgs = @($appVersion)
+            } else {
+                $sync.StatusKey  = 'StUpdCheckErr'
+                $sync.StatusArgs = @()
+            }
+            Update-DynamicLabels
         }
     }
 })
@@ -2685,10 +3496,7 @@ $window.Add_ContentRendered({
     if ($cliAutoStart) {
         Start-BackgroundJob $cliAudit
     } elseif (-not $cliNoUpdate) {
-        $script:updCheckPs = [powershell]::Create()
-        $null = $script:updCheckPs.AddScript($updateCheckScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($appVersion)
-        $script:updCheckHandle = $script:updCheckPs.BeginInvoke()
-        $updCheckTimer.Start()
+        Start-UpdateCheck $false
     }
 })
 
@@ -2697,13 +3505,17 @@ $window.Add_Closed({
     $shutTimer.Stop()
     $copyTimer.Stop()
     $savePresetTimer.Stop()
+    $cacheTimer.Stop()
     $updCheckTimer.Stop()
     $updDlTimer.Stop()
-    if ($sync.ActiveProc -and -not $sync.ActiveProc.HasExited) {
-        try { $sync.ActiveProc.Kill() } catch {}
-    }
+    $sync.CancelRequested = $true
+    Set-StayAwake $false
+    Stop-ActiveChildProcess
     if ($script:workerPs) {
         try { $script:workerPs.Stop(); $script:workerPs.Dispose() } catch {}
+    }
+    if ($script:cachePs) {
+        try { $script:cachePs.Stop(); $script:cachePs.Dispose() } catch {}
     }
     if ($script:updCheckPs) {
         try { $script:updCheckPs.Stop(); $script:updCheckPs.Dispose() } catch {}
