@@ -6,7 +6,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ![AutoDebloaterUI Screenshot](screenshot.png)
 
-## ✨ Key Features (v1.3)
+## ✨ Key Features (v1.3.1)
 
 * **Single Transparent File:** Delivered as an open `.bat` file with embedded PowerShell/WPF code — no unsigned `.exe` binaries, no external dependencies, easy to inspect in any text editor.
 * **Standalone & Drive-Independent:** Copies itself to `%ProgramData%\AutoDebloaterUI` and cleans up after exit (no hardcoded `C:` paths). Safe to run from a USB drive (unplug immediately once the window opens), network share, or local folder.
@@ -25,7 +25,7 @@ A lightweight, single-file Windows 10/11 optimization, multi-profile debloat, PC
 
 ## 🚀 Usage
 
-1. Download the `AutoDebloaterUI-v1.3.zip` archive from **Releases** and extract it.
+1. Download the `AutoDebloaterUI-v1.3.1.zip` archive from **Releases** and extract it.
 2. *(Optional)* Place your WinUtil `config.json` (for automatic WinUtil runs) and/or a local `winutil.ps1` (for offline fallback) in the same folder.
 3. Double-click `AutoDebloaterUI.bat` and accept the Administrator (UAC) prompt.
 4. Click **PC Audit** to inspect the machine first, or choose a preset (**Recommended**, **Full (IT)**, **Cleanup Only**) / customize checkboxes (hover over `?` for details) and click **Start**.
@@ -49,6 +49,7 @@ AutoDebloaterUI.bat /safe /winsxs /autostart
 | `/audit` | Runs read-only PC Audit instead of making changes |
 | `/winsxs` | Enables DISM WinSxS component store cleanup |
 | `/repair` | Enables DISM RestoreHealth + SFC integrity repair |
+| `/noonedrive` | Completely removes & blocks OneDrive (processes, tasks, all profiles, HKLM policy) |
 | `/wallpaper` | Resets & locks default Windows desktop and lock screen wallpapers for all profiles |
 | `/kbd:<ids>` | Sets keyboard layouts for all profiles (first ID is default), e.g. `/kbd:lv-std,en-us,ru` |
 | `/kbdreplace` | Removes unselected keyboard layouts (keeps strictly the chosen set) |

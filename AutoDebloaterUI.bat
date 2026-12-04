@@ -37,22 +37,13 @@ if /i not "%~dp0"=="%WORK_DIR%\" (
     )
 
     set "SRC_DIR=%~dp0"
-    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false))"
-    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
+    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false)); Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
     exit /b
 )
 
-:: 3. Извлечение скрипта (UTF-8 с BOM для корректной кириллицы в PS 5.1)
+:: 3. Извлечение скрипта (UTF-8 с BOM для PS 5.1) и мгновенный запуск без чёрной консоли
 set "TMP_PS1=%WORK_DIR%\AutoDebloaterUI_GUI.ps1"
-"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$f = Get-Content -LiteralPath $env:SELF -Encoding UTF8; $start = ($f | Select-String -Pattern '^###PS_START###$' | Select-Object -First 1).LineNumber; if ($start) { [System.IO.File]::WriteAllLines($env:TMP_PS1, $f[$start..($f.Count-1)], [System.Text.UTF8Encoding]::new($true)) }"
-
-if not exist "%TMP_PS1%" (
-    "%PS_EXE%" -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.', 'Error', 'OK', 'Error')"
-    exit /b 1
-)
-
-:: 4. Запуск графического (или тихого) скрипта без чёрной консоли
-"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath $env:PS_EXE -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$env:TMP_PS1) -WindowStyle Hidden"
+"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$f = Get-Content -LiteralPath $env:SELF -Encoding UTF8; $start = ($f | Select-String -Pattern '^###PS_START###$' | Select-Object -First 1).LineNumber; if ($start) { [System.IO.File]::WriteAllLines($env:TMP_PS1, $f[$start..($f.Count-1)], [System.Text.UTF8Encoding]::new($true)); Start-Process -FilePath $env:PS_EXE -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$env:TMP_PS1) -WindowStyle Hidden } else { Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.', 'Error', 'OK', 'Error'); exit 1 }"
 exit /b
 
 ###PS_START###
@@ -62,7 +53,7 @@ $sysRoot        = if ($env:SystemRoot) { $env:SystemRoot } else { "$sysDrive\Win
 $progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\ProgramData" }
 Set-Location "$sysDrive\"
 
-$appVersion       = '1.3'
+$appVersion       = '1.3.1'
 $repoOwner        = 'HowToCode26'
 $repoName         = 'AutoDebloaterUI'
 $workDir          = Join-Path $progData 'AutoDebloaterUI'
@@ -135,6 +126,7 @@ $cliNoUpdate   = ($cliTokens -contains 'noupdate')
 $cliWinSxS     = ($cliTokens -contains 'winsxs')
 $cliRepair     = ($cliTokens -contains 'repair')
 $cliWallpaper  = ($cliTokens -contains 'wallpaper')
+$cliNoOneDrive = ($cliTokens -contains 'noonedrive')
 $cliLatvian    = ($cliTokens -contains 'lv') -or ($cliTokens -contains 'latvian')
 $cliKbdReplace = ($cliTokens -contains 'kbdreplace')
 $cliKbdRaw     = ''
@@ -250,7 +242,7 @@ $L = @{
         ChkShutdown      = 'Автоматически выключить ПК через 20 секунд после завершения'
         TipRestore       = "Создаёт точку восстановления Windows (Checkpoint-Computer) на системном диске перед изменениями.`n`nЕсли точка уже создавалась за последние 24 часа, скрипт запишет предупреждение и продолжит работу."
         TipWinUtil       = "Проверяет доступ к christitus.com (с принудительным TLS 1.2) и запускает официальный Chris Titus WinUtil.`n`nЕсли интернета нет, скрипт проверит наличие локального файла winutil.ps1 рядом с собой и запустит его в офлайн-режиме."
-        TipPolicies      = "Записывает машинные политики в HKLM\SOFTWARE\Policies и сразу проверяет их чтением [VERIFIED]:`n• запрещает автоустановку потребительских приложений и советы (CloudContent);`n• отключает Copilot (WindowsCopilot);`n• отключает виджеты на Windows 11 или «Новости и интересы» на Windows 10;`n• отключает фоновый режим и ускорение запуска Edge (StartupBoost/BackgroundMode);`n• отключает экран «Давайте завершим настройку устройства» после обновлений.`n`nПолитики действуют сразу для всех текущих и будущих пользователей и устойчивы к обновлениям Windows."
+        TipPolicies      = "Записывает машинные политики в HKLM\SOFTWARE\Policies и сразу проверяет их чтением [VERIFIED]:`n• запрещает автоустановку потребительских приложений и советы (CloudContent);`n• отключает Copilot (WindowsCopilot);`n• отключает виджеты на Windows 11 или «Новости и интересы» на Windows 10;`n• отключает фоновый режим, ускорение запуска, предзагрузку вкладок и боковую панель Edge (без затрагивания WebView2);`n• отключает экран «Давайте завершим настройку устройства» после обновлений.`n`nПолитики действуют сразу для всех текущих и будущих пользователей и устойчивы к обновлениям Windows."
         TipProvisioned   = "Удаляет предустановленные рекламные UWP-пакеты из образа системы (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, потребительский Teams.`n`nПосле этого они больше не будут автоматически устанавливаться новым пользователям. Store, Xbox, Калькулятор и Фото не затрагиваются."
         TipHiber         = "Выполняет powercfg /h off — отключает гибернацию и «Быстрый запуск», удаляя hiberfil.sys (освобождает 3–12 ГБ).`n`nПо умолчанию снято, чтобы не отключать гибернацию на личных ноутбуках."
         TipProfiles      = "Проходит по всем профилям пользователей (включая шаблон Default, пропуская служебные defaultuser0/TEMP/.bak) с 3 попытками загрузки занятых кустов реестра и контрольной проверкой [VERIFIED]:`n• отключает фоновые приложения, рекламный ID, 9 флагов ContentDeliveryManager и экран OOBE;`n• на Windows 11: скрывает виджеты, кнопку Copilot и возвращает классическое меню ПКМ;`n• завершает активные OneDrive/Teams/Edge и удаляет их записи из автозагрузки профилей."
@@ -369,7 +361,7 @@ $L = @{
         ChkRestartExp    = 'Перезапустить Проводник (explorer.exe) для немедленного применения настроек UI'
         TipRestartExp    = "Кратковременно перезапускает процесс explorer.exe после завершения работы, чтобы классическое меню ПКМ Windows 11, скрытие виджетов и настройки визуальных эффектов вступили в силу сразу без перезагрузки ПК.`n`nАвтоматически пропускается, если выбрана перезагрузка или выключение ПК."
         ChkAutoSaveLog   = 'Автосохранение лога в Logs\'
-        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.3_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
+        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.3.1_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
         PostActLabel     = 'После завершения:'
         PostActNone      = 'Ничего'
         PostActReboot    = 'Перезагрузить'
@@ -441,6 +433,16 @@ $L = @{
         TipWarnCount     = 'Количество предупреждений [WARN] в текущем логе (подсвечены жёлтым)'
         TipErrCount      = 'Количество ошибок [ERROR] в текущем логе (подсвечены красным)'
         LogAuditWallKbd  = '[Аудит] Политики экрана блокировки: {0}/8 | Раскладка входа (.DEFAULT): {1}'
+        ChkNoOneDrive    = 'Полностью удалить и заблокировать OneDrive (задачи, профили, политика HKLM)'
+        TipNoOneDrive    = "Надёжно удаляет клиент OneDrive и блокирует его возврат на всех профилях (не трогая пользовательские файлы C:\Users\*\OneDrive):`n• завершает процессы OneDrive, OneDriveStandaloneUpdater и FileCoAuth;`n• удаляет все задания OneDrive в Планировщике (Startup, Standalone Update, Reporting);`n• запускает штатный деинсталлятор из SysWOW64 / System32 / Program Files;`n• очищает бинарники клиента AppData\Local\Microsoft\OneDrive и автозагрузку Run во всех профилях (включая Default и S-1-5-19/20);`n• закрепляет запрет политикой HKLM (DisableFileSyncNGSC = 1, DisableFileSync = 1) с проверкой [VERIFIED] и скрывает значок в Проводнике.`n`nПо умолчанию снято — включайте на ПК, где OneDrive не используется."
+        StOneDrive       = 'Этап 1/3: Удаление и блокировка OneDrive (процессы, задачи, политика HKLM)...'
+        LogODStart       = '[1/3] Полное удаление и блокировка OneDrive (файлы пользователей не затрагиваются)...'
+        LogODTasks       = '  -> Удалено заданий OneDrive в Планировщике: {0}'
+        LogODUninst      = '  -> Выполнен деинсталлятор OneDrive: {0}'
+        LogODPolOk       = '  [VERIFIED] Политика запрета OneDrive (HKLM): подтверждено {0}/2, очищено системных Run: {1}.'
+        LogODPolWarn     = '  [WARN] Политика запрета OneDrive (HKLM): подтверждено {0}/2, очищено системных Run: {1}.'
+        LogODProfSummary = '[2/3] [OK] OneDrive по профилям: удалено установок в AppData: {0}, записей Run: {1}.'
+        LogAuditOneDrive = '[Аудит] OneDrive: политика запрета {0}/2 | задач в Планировщике: {1} | установок в профилях: {2}'
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -483,7 +485,7 @@ $L = @{
         ChkShutdown      = 'Automatically shut down PC 20 seconds after completion'
         TipRestore       = "Creates a Windows System Restore Point (Checkpoint-Computer) on the system drive before making changes.`n`nIf Windows enforces the 24-hour cooldown, a warning is logged and execution continues safely."
         TipWinUtil       = "Checks connectivity to christitus.com (with enforced TLS 1.2) and runs the official Chris Titus WinUtil script.`n`nIf offline, automatically falls back to a local winutil.ps1 placed next to the script."
-        TipPolicies      = "Writes machine-wide policies under HKLM\SOFTWARE\Policies and verifies each with read-back [VERIFIED]:`n• blocks consumer app auto-installs and tips (CloudContent);`n• disables Copilot (WindowsCopilot);`n• disables Widgets on Windows 11 or News & Interests on Windows 10;`n• disables Edge Startup Boost & Background Mode so Edge won't re-add autostart;`n• blocks the post-update 'Let's finish setting up your device' OOBE screen.`n`nPolicies apply to all current and future users and survive Windows Updates."
+        TipPolicies      = "Writes machine-wide policies under HKLM\SOFTWARE\Policies and verifies each with read-back [VERIFIED]:`n• blocks consumer app auto-installs and tips (CloudContent);`n• disables Copilot (WindowsCopilot);`n• disables Widgets on Windows 11 or News & Interests on Windows 10;`n• disables Edge Startup Boost, Background Mode, Prelaunch, Tab Preloading, and Sidebar (WebView2 untouched);`n• blocks the post-update 'Let's finish setting up your device' OOBE screen.`n`nPolicies apply to all current and future users and survive Windows Updates."
         TipProvisioned   = "Removes pre-installed consumer UWP packages from the OS image (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, consumer Teams.`n`nPrevents reinstallation for new user profiles. Store, Xbox, Calculator, and Photos are untouched."
         TipHiber         = "Runs powercfg /h off to disable Hibernation and Fast Startup, deleting hiberfil.sys (typically frees 3–12 GB).`n`nUnchecked by default to preserve hibernation on personal laptops."
         TipProfiles      = "Processes all user profiles (including Default, skipping system/temp profiles like defaultuser0/TEMP/.bak) with 3 reg-load retries and read-back verification [VERIFIED]:`n• disables background apps, Advertising ID, 9 ContentDeliveryManager flags, and OOBE prompt;`n• on Windows 11: hides Widgets, Copilot button, and restores classic right-click menu;`n• stops running OneDrive/Teams/Edge processes and removes their startup entries."
@@ -602,7 +604,7 @@ $L = @{
         ChkRestartExp    = 'Restart Windows Explorer (explorer.exe) to apply UI tweaks immediately'
         TipRestartExp    = "Briefly restarts explorer.exe after completion so Windows 11 classic context menu, hidden Widgets, and visual tweaks take effect immediately without rebooting.`n`nAutomatically skipped if Reboot or Shutdown is selected."
         ChkAutoSaveLog   = 'Auto-save log to Logs\'
-        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.3_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
+        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.3.1_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
         PostActLabel     = 'After completion:'
         PostActNone      = 'None'
         PostActReboot    = 'Reboot'
@@ -674,6 +676,16 @@ $L = @{
         TipWarnCount     = 'Number of [WARN] warnings in the current log (highlighted in yellow)'
         TipErrCount      = 'Number of [ERROR] errors in the current log (highlighted in red)'
         LogAuditWallKbd  = '[Audit] Lock Screen policies: {0}/8 | Welcome keyboard (.DEFAULT): {1}'
+        ChkNoOneDrive    = 'Completely remove & block OneDrive (tasks, all profiles, HKLM policy)'
+        TipNoOneDrive    = "Reliably removes the OneDrive client and prevents it from returning across all profiles (never touches user files in C:\Users\*\OneDrive):`n• stops OneDrive, OneDriveStandaloneUpdater, and FileCoAuth processes;`n• removes all OneDrive Scheduled Tasks (Startup, Standalone Update, Reporting);`n• runs the official uninstaller from SysWOW64 / System32 / Program Files;`n• cleans per-user client binaries (AppData\Local\Microsoft\OneDrive) and Run startup entries across all profiles (including Default and S-1-5-19/20);`n• locks down HKLM Policy (DisableFileSyncNGSC = 1, DisableFileSync = 1) with [VERIFIED] check and hides the Explorer sidebar icon.`n`nUnchecked by default — enable on PCs where OneDrive is not needed."
+        StOneDrive       = 'Stage 1/3: Removing & blocking OneDrive (processes, tasks, HKLM policy)...'
+        LogODStart       = '[1/3] Removing & blocking OneDrive (user data folders are preserved)...'
+        LogODTasks       = '  -> OneDrive Scheduled Tasks removed: {0}'
+        LogODUninst      = '  -> Ran OneDrive uninstaller: {0}'
+        LogODPolOk       = '  [VERIFIED] OneDrive block policy (HKLM): verified {0}/2, system Run entries removed: {1}.'
+        LogODPolWarn     = '  [WARN] OneDrive block policy (HKLM): verified {0}/2, system Run entries removed: {1}.'
+        LogODProfSummary = '[2/3] [OK] OneDrive across profiles: AppData installs cleaned: {0}, Run entries removed: {1}.'
+        LogAuditOneDrive = '[Audit] OneDrive: block policy {0}/2 | Scheduled Tasks: {1} | per-profile installs: {2}'
     }
 }
 
@@ -751,7 +763,9 @@ $sync = [hashtable]::Synchronized(@{
     Lang               = $initialLang
     Dict               = $L
     LogQueue           = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    WorkDir            = $workDir
     LogAll             = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    RunLog             = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
     Progress           = 0
     StatusKey          = if ($hasSavedSettings) { 'StLoadedSettings' } else { 'StReady' }
     StatusArgs         = @()
@@ -778,6 +792,7 @@ $sync = [hashtable]::Synchronized(@{
     OptWinUtil         = $true
     OptPolicies        = $true
     OptProvisioned     = $false
+    OptRemoveOneDrive  = $false
     OptHiber           = $false
     OptProfiles        = $true
     OptVisuals         = $false
@@ -803,7 +818,7 @@ $sync = [hashtable]::Synchronized(@{
 
 # Применяем сохранённые настройки из settings.json (полная обратная совместимость с v1.1!)
 if ($savedSettings) {
-    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptHiber','OptProfiles','OptVisuals','OptDefaultWallpaper','OptKeyboard','OptKbdReplace','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
+    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptRemoveOneDrive','OptHiber','OptProfiles','OptVisuals','OptDefaultWallpaper','OptKeyboard','OptKbdReplace','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
     foreach ($n in $optNames) {
         if ($null -ne $savedSettings.$n) { $sync[$n] = [bool]$savedSettings.$n }
     }
@@ -847,7 +862,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $false; $sync.OptProfiles = $true; $sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $false
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
-            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
         'full' {
@@ -855,7 +870,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $true;  $sync.OptProfiles = $true; $sync.OptVisuals  = $true;  $sync.OptBrowsers    = $true
             $sync.OptHistory = $true;  $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
-            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
             $sync.PostAction = 'shutdown'; $sync.OptShutdown = $true
         }
         'clean' {
@@ -863,7 +878,7 @@ function Set-SyncPreset([string]$mode) {
             $sync.OptHiber   = $false; $sync.OptProfiles = $false;$sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
             $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
             $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
-            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false
+            $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
     }
@@ -874,6 +889,7 @@ if ($cliPreset)     { Set-SyncPreset $cliPreset }
 if ($cliWinSxS)     { $sync.OptWinSxS           = $true }
 if ($cliRepair)     { $sync.OptSfcDism          = $true }
 if ($cliWallpaper)  { $sync.OptDefaultWallpaper = $true }
+if ($cliNoOneDrive) { $sync.OptRemoveOneDrive   = $true }
 if ($cliLatvian) {
     $sync.OptKeyboard = $true
     $sync.KbdLayouts  = @('lv-std')
@@ -926,6 +942,7 @@ $workerScript = {
         $isSummary = (-not $IsVerbose) -and ($msg -match '^===|^---|^\[\d/\d\]|\[VERIFIED\]|\[OK\]|\[WARN\]|\[ERROR\]|\[SKIP\]|\[Audit\]|\[Аудит\]|\[UPDATE\]|\[CANCEL\]|\[INFO\]|^Done!|^Готово!')
         $sync.LogQueue.Enqueue([pscustomobject]@{ Text = $line; Verbose = $IsVerbose; Summary = $isSummary })
         $sync.LogAll.Enqueue($line)
+        $sync.RunLog.Enqueue($line)
     }
 
     function Format-DurationText([int]$TotalSec) {
@@ -1055,6 +1072,39 @@ $workerScript = {
         return $false
     }
 
+    function Test-RegKeyExists([string]$RegPath) {
+        $k = Open-DotNetRegKey -RegPath $RegPath -Writable $false -Create $false
+        if ($k) { $k.Close(); $k.Dispose(); return $true }
+        return $false
+    }
+
+    function Get-RegSubKeyNames([string]$RegPath) {
+        $k = Open-DotNetRegKey -RegPath $RegPath -Writable $false -Create $false
+        if (-not $k) { return @() }
+        try {
+            return @($k.GetSubKeyNames())
+        } catch {
+            return @()
+        } finally {
+            $k.Close()
+            $k.Dispose()
+        }
+    }
+
+    function Remove-RegSubKey([string]$ParentRegPath, [string]$ChildName) {
+        $k = Open-DotNetRegKey -RegPath $ParentRegPath -Writable $true -Create $false
+        if (-not $k) { return $false }
+        try {
+            $k.DeleteSubKeyTree($ChildName, $false)
+            return $true
+        } catch {
+            return $false
+        } finally {
+            $k.Close()
+            $k.Dispose()
+        }
+    }
+
     function Test-Win11ClassicMenu([string]$RegRoot) {
         try {
             $dnPath = Convert-RegToDotNetPath "$RegRoot\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
@@ -1092,17 +1142,84 @@ $workerScript = {
         } catch {}
     }
 
-    function Test-WebAvailable([string]$Url) {
+    function Get-DirSizeBytesFast([string]$RootDir) {
+        if (-not $RootDir -or -not [System.IO.Directory]::Exists($RootDir)) { return [long]0 }
+        [long]$total = 0
+        $stack = [System.Collections.Generic.Stack[string]]::new()
+        $stack.Push($RootDir)
+        while ($stack.Count -gt 0) {
+            $cur = $stack.Pop()
+            try {
+                foreach ($f in [System.IO.Directory]::EnumerateFiles($cur)) {
+                    try { $total += ([System.IO.FileInfo]::new($f)).Length } catch {}
+                }
+                foreach ($d in [System.IO.Directory]::EnumerateDirectories($cur)) {
+                    $stack.Push($d)
+                }
+            } catch {}
+        }
+        return $total
+    }
+
+    function Get-OnlineWinUtilFile([string]$Url, [string]$OutPath) {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $req = [System.Net.WebRequest]::Create($Url)
-            $req.Timeout = 5000
-            $req.Method  = 'GET'
+            $req = [System.Net.HttpWebRequest]::Create($Url)
+            $req.Method           = 'GET'
+            $req.Timeout          = 6000
+            $req.ReadWriteTimeout = 10000
+            $req.UserAgent        = "AutoDebloaterUI/$($sync.AppVersion)"
             $resp = $req.GetResponse()
-            $resp.Close()
-            return $true
+            try {
+                $sr = [System.IO.StreamReader]::new($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+                try {
+                    $content = $sr.ReadToEnd()
+                } finally {
+                    $sr.Close()
+                    $sr.Dispose()
+                }
+            } finally {
+                $resp.Close()
+            }
+            if ($content -and $content.Length -gt 15000) {
+                [System.IO.File]::WriteAllText($OutPath, $content.TrimStart([char]0xFEFF), [System.Text.UTF8Encoding]::new($true))
+                return $true
+            }
+            return $false
         } catch {
             return $false
+        }
+    }
+
+    function Invoke-SilentProcWait {
+        param([string]$ExePath, [string]$Arguments, [int]$TimeoutSec = 60)
+        if ($sync.CancelRequested -or (-not [System.IO.File]::Exists($ExePath))) { return -1 }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName        = $ExePath
+        $psi.Arguments       = $Arguments
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow  = $true
+        $psi.WindowStyle     = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $proc = $null
+        try {
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            if (-not $proc) { return -1 }
+            $sync.ActiveProc = $proc
+            $waitSw = [System.Diagnostics.Stopwatch]::StartNew()
+            while (-not $proc.HasExited) {
+                if ($sync.CancelRequested -or ($waitSw.Elapsed.TotalSeconds -ge $TimeoutSec)) {
+                    try { $proc.Kill() } catch {}
+                    break
+                }
+                Start-Sleep -Milliseconds 250
+            }
+            if ($proc.HasExited) { return $proc.ExitCode }
+            return -1
+        } catch {
+            return -1
+        } finally {
+            $sync.ActiveProc = $null
+            if ($proc) { try { $proc.Dispose() } catch {} }
         }
     }
 
@@ -1231,7 +1348,8 @@ $workerScript = {
         }
     }
 
-    function Invoke-ExternalLogged([string]$ExePath, [string]$Arguments) {
+    function Invoke-ExternalLogged {
+        param([string]$ExePath, [string]$Arguments, [bool]$UseUtf8 = $false)
         if ($sync.CancelRequested) { return -1 }
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName               = $ExePath
@@ -1240,6 +1358,14 @@ $workerScript = {
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError  = $false
         $psi.CreateNoWindow         = $true
+        try {
+            if ($UseUtf8) {
+                $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+            } else {
+                $oemCp = [System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
+                if ($oemCp -gt 0) { $psi.StandardOutputEncoding = [System.Text.Encoding]::GetEncoding($oemCp) }
+            }
+        } catch {}
         $proc = [System.Diagnostics.Process]::Start($psi)
         $sync.ActiveProc = $proc
         try {
@@ -1275,6 +1401,10 @@ $workerScript = {
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot'; Name = 'TurnOffWindowsCopilot';          Val = '1'; Type = 'REG_DWORD'; Label = 'WindowsCopilot\TurnOffWindowsCopilot' },
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'StartupBoostEnabled';            Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\StartupBoostEnabled' },
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'BackgroundModeEnabled';          Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\BackgroundModeEnabled' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'HubsSidebarEnabled';             Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\HubsSidebarEnabled' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'StandaloneHubsSidebarEnabled';   Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\StandaloneHubsSidebarEnabled' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\MicrosoftEdge\Main';     Name = 'AllowPrelaunch';                 Val = '0'; Type = 'REG_DWORD'; Label = 'MicrosoftEdge\AllowPrelaunch' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\MicrosoftEdge\TabPreloader'; Name = 'AllowTabPreloading';         Val = '0'; Type = 'REG_DWORD'; Label = 'MicrosoftEdge\AllowTabPreloading' },
         @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement'; Name = 'ScoobeSystemSettingEnabled'; Val = '0'; Type = 'REG_DWORD'; Label = 'UserProfileEngagement\ScoobeSystemSettingEnabled' }
     )
     if ($sync.IsWin11) {
@@ -1501,6 +1631,19 @@ $workerScript = {
             $fails.Add('Languages')
         }
 
+        # В режиме «Только выбранные» удаляем старые подключи невыбранных языков (напр. de-DE, ru-RU)
+        if ($ReplaceOthers) {
+            foreach ($subLang in (Get-RegSubKeyNames $upReg)) {
+                if ($subLang -match '^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)+$') {
+                    $keepTag = $false
+                    foreach ($tg in $orderedTags) { if ($tg -ieq $subLang) { $keepTag = $true; break } }
+                    if (-not $keepTag) {
+                        $null = Remove-RegSubKey $upReg $subLang
+                    }
+                }
+            }
+        }
+
         # Подключи для каждого выбранного Language Tag (напр. lv-LV, en-US, ru-RU)
         foreach ($tg in $orderedTags) {
             $tgReg = "$upReg\$tg"
@@ -1605,13 +1748,6 @@ $workerScript = {
             }
             $sync.Progress = 45
 
-            # 4. Проверка профилей (без записи!)
-            $profData = Get-TargetUserProfiles
-            $profiles = $profData.Profiles
-            $sync.ProfilesTotal = $profiles.Count
-            $sync.ProfilesDone  = 0
-            Write-Log ([string]::Format((Get-Tr 'LogAuditProfHead'), $profiles.Count))
-
             # 3b. Проверка политик экрана блокировки и раскладки экрана входа (.DEFAULT)
             $auditImgs = Get-DefaultWindowsImages
             $auditWallChecks = @(
@@ -1630,6 +1766,27 @@ $workerScript = {
             if (-not $defKbdCode) { $defKbdCode = '—' }
             Write-Log ([string]::Format((Get-Tr 'LogAuditWallKbd'), $awOk, $defKbdCode))
 
+            # 3c. Проверка статуса OneDrive (политика HKLM, задачи Планировщика, бинарники в профилях)
+            $profData = Get-TargetUserProfiles
+            $profiles = $profData.Profiles
+            $odPolOk  = 0
+            if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' '1') { $odPolOk++ }
+            if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSync' '1')     { $odPolOk++ }
+            $odTaskCnt = 0
+            try { $odTaskCnt = @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue).Count } catch {}
+            $odProfInst = 0
+            foreach ($prCheck in $profiles) {
+                if ([System.IO.File]::Exists((Join-Path $prCheck.FullName 'AppData\Local\Microsoft\OneDrive\OneDrive.exe'))) { $odProfInst++ }
+            }
+            Write-Log ([string]::Format((Get-Tr 'LogAuditOneDrive'), $odPolOk, $odTaskCnt, $odProfInst))
+
+            # 4. Проверка профилей (без записи!)
+            $sync.ProfilesTotal = $profiles.Count
+            $sync.ProfilesDone  = 0
+            Write-Log ([string]::Format((Get-Tr 'LogAuditProfHead'), $profiles.Count))
+
+            $odProfBinsCleaned = 0
+            $odProfRunCleaned  = 0
             $idx = 0
             foreach ($profile in $profiles) {
                 if (Test-Cancelled) { return }
@@ -1669,12 +1826,9 @@ $workerScript = {
             }
 
             # 5. Кэш WU и спулер печати
-            $wuPath = Join-Path $sync.SysRoot 'SoftwareDistribution\Download'
-            $wuMB   = 0
-            if (Test-Path -LiteralPath $wuPath) {
-                $wuBytes = (Get-ChildItem -LiteralPath $wuPath -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
-                if ($wuBytes) { $wuMB = [math]::Round(($wuBytes / 1MB), 1) }
-            }
+            $wuPath  = Join-Path $sync.SysRoot 'SoftwareDistribution\Download'
+            $wuBytes = Get-DirSizeBytesFast $wuPath
+            $wuMB    = if ($wuBytes -gt 0) { [math]::Round(($wuBytes / 1MB), 1) } else { 0 }
             $spoolPath = Join-Path $sync.SysRoot 'System32\spool\PRINTERS'
             $spoolCnt  = 0
             if (Test-Path -LiteralPath $spoolPath) {
@@ -1694,7 +1848,7 @@ $workerScript = {
         $freeBefore = (Get-PSDrive -Name $sync.SysDriveLetter -ErrorAction SilentlyContinue).Free
 
         # --- ЭТАП 1: Точка восстановления + WinUtil + Политики HKLM + Provisioned UWP + Гибернация ---
-        if ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or $sync.OptHiber) {
+        if ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or $sync.OptRemoveOneDrive -or $sync.OptHiber) {
             $sync.Step1    = 'run'
             $sync.Progress = 3
 
@@ -1718,28 +1872,29 @@ $workerScript = {
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogWinCheckNet')
 
-                $onlineOk = Test-WebAvailable 'https://christitus.com/win'
-                if ($sync.OptProfiles) {
-                    Stop-Process -Name OneDrive -Force -ErrorAction SilentlyContinue
+                $onlineWinUtilPath = Join-Path $sync.WorkDir 'winutil_online.ps1'
+                $onlineOk = Get-OnlineWinUtilFile 'https://christitus.com/win' $onlineWinUtilPath
+                if ($sync.OptProfiles -or $sync.OptRemoveOneDrive) {
+                    Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth -Force -ErrorAction SilentlyContinue
                 }
+                $winUtilToRun = $null
                 if ($onlineOk) {
-                    if ($sync.HasConfig) {
-                        Write-Log (Get-Tr 'LogWinAuto')
-                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & { & ([scriptblock]::Create((irm 'https://christitus.com/win'))) -Config '$($sync.CfgPath)' -Run } *>&1`""
-                        $null = Invoke-ExternalLogged 'powershell.exe' $cmdArg
-                    } else {
-                        Write-Log (Get-Tr 'LogWinInter')
-                        $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm 'https://christitus.com/win' | iex`"" -PassThru
-                        $sync.ActiveProc = $proc
-                        try { $proc.WaitForExit() } finally { $sync.ActiveProc = $null }
-                    }
+                    $winUtilToRun = $onlineWinUtilPath
                 } elseif ($sync.HasLocalWinUtil) {
                     Write-Log (Get-Tr 'LogWinOffline')
+                    $winUtilToRun = $sync.LocalWinUtilPath
+                }
+
+                if ($winUtilToRun) {
+                    $escWu  = $winUtilToRun.Replace("'", "''")
+                    $escCfg = $sync.CfgPath.Replace("'", "''")
                     if ($sync.HasConfig) {
-                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -Command `"& '$($sync.LocalWinUtilPath)' -Config '$($sync.CfgPath)' -Run *>&1`""
-                        $null = Invoke-ExternalLogged 'powershell.exe' $cmdArg
+                        Write-Log (Get-Tr 'LogWinAuto')
+                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & '$escWu' -Config '$escCfg' -Run *>&1`""
+                        $null = Invoke-ExternalLogged -ExePath 'powershell.exe' -Arguments $cmdArg -UseUtf8 $true
                     } else {
-                        $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($sync.LocalWinUtilPath)`"" -PassThru
+                        Write-Log (Get-Tr 'LogWinInter')
+                        $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$winUtilToRun`"" -PassThru
                         $sync.ActiveProc = $proc
                         try { $proc.WaitForExit() } finally { $sync.ActiveProc = $null }
                     }
@@ -1777,6 +1932,7 @@ $workerScript = {
                 try {
                     $pkgs = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $bloatPatterns -contains $_.DisplayName })
                     foreach ($pkg in $pkgs) {
+                        if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
                         try {
                             Remove-AppxProvisionedPackage -Online -PackageName $pkg.PackageName -ErrorAction Stop | Out-Null
                             $provRemoved++
@@ -1785,6 +1941,100 @@ $workerScript = {
                     }
                 } catch {}
                 Write-Log ([string]::Format((Get-Tr 'LogProvDone'), $provRemoved))
+                $sync.Progress = 21
+            }
+
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+            if ($sync.OptRemoveOneDrive) {
+                $sync.StatusKey  = 'StOneDrive'
+                $sync.StatusArgs = @()
+                Write-Log (Get-Tr 'LogODStart')
+
+                # 1. Завершение всех процессов OneDrive
+                Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 400
+
+                # 2. Удаление всех задач OneDrive в Планировщике (Startup, Standalone Update, Reporting)
+                $odTasksRemoved = 0
+                try {
+                    $odTasks = @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue)
+                    foreach ($ot in $odTasks) {
+                        if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+                        try {
+                            Unregister-ScheduledTask -TaskName $ot.TaskName -TaskPath $ot.TaskPath -Confirm:$false -ErrorAction Stop
+                            $odTasksRemoved++
+                        } catch {}
+                    }
+                } catch {}
+                Write-Log ([string]::Format((Get-Tr 'LogODTasks'), $odTasksRemoved))
+
+                # 3. Штатный деинсталлятор OneDriveSetup.exe по всем реальным путям (SysWOW64 / System32 / Program Files)
+                $setupCands = [System.Collections.Generic.List[string]]::new()
+                $rawCands = @(
+                    (Join-Path $sync.SysRoot 'SysWOW64\OneDriveSetup.exe'),
+                    (Join-Path $sync.SysRoot 'System32\OneDriveSetup.exe')
+                )
+                if ($env:ProgramFiles)        { $rawCands += (Join-Path $env:ProgramFiles 'Microsoft OneDrive\OneDriveSetup.exe') }
+                if (${env:ProgramFiles(x86)}) { $rawCands += (Join-Path ${env:ProgramFiles(x86)} 'Microsoft OneDrive\OneDriveSetup.exe') }
+                foreach ($cand in $rawCands) {
+                    if ($cand -and [System.IO.File]::Exists($cand)) {
+                        $dup = $false
+                        foreach ($ex in $setupCands) { if ($ex -ieq $cand) { $dup = $true; break } }
+                        if (-not $dup) { $setupCands.Add($cand) }
+                    }
+                }
+                foreach ($odExe in $setupCands) {
+                    if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+                    $null = Invoke-SilentProcWait -ExePath $odExe -Arguments '/uninstall' -TimeoutSec 60
+                    if ($odExe -like '*Program Files*') {
+                        if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+                        $null = Invoke-SilentProcWait -ExePath $odExe -Arguments '/uninstall /allusers' -TimeoutSec 60
+                    }
+                    Write-Log ([string]::Format((Get-Tr 'LogODUninst'), $odExe))
+                }
+
+                # Повторно добиваем процессы на случай перезапуска после деинсталлятора
+                Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth -Force -ErrorAction SilentlyContinue
+
+                # 4. Очистка системных веток автозагрузки (HKLM + WOW6432Node + служебные S-1-5-19/20)
+                $sysRunRemoved = 0
+                foreach ($rk in @(
+                    'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
+                    'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
+                    'HKU\S-1-5-19\Software\Microsoft\Windows\CurrentVersion\Run',
+                    'HKU\S-1-5-20\Software\Microsoft\Windows\CurrentVersion\Run'
+                )) {
+                    foreach ($vn in (Get-RegValueNames $rk)) {
+                        $vData = "$(Get-RegValueRaw $rk $vn)"
+                        if ($vn -match 'OneDrive' -or $vData -match 'OneDrive') {
+                            if (Remove-RegVal $rk $vn) { $sysRunRemoved++ }
+                        }
+                    }
+                }
+
+                # 5. Закрепление машинной политики запрета OneDrive в HKLM + [VERIFIED]
+                $odPolPath = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+                $null = Set-RegVal $odPolPath 'DisableFileSyncNGSC' '1' 'REG_DWORD'
+                $null = Set-RegVal $odPolPath 'DisableFileSync'     '1' 'REG_DWORD'
+                $odPolVer = 0
+                if (Test-RegVal $odPolPath 'DisableFileSyncNGSC' '1') { $odPolVer++ }
+                if (Test-RegVal $odPolPath 'DisableFileSync'     '1') { $odPolVer++ }
+
+                # 6. Скрытие значка OneDrive в левой панели Проводника (если CLSID существует)
+                foreach ($clsidPath in @(
+                    'HKLM\SOFTWARE\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}',
+                    'HKLM\SOFTWARE\Classes\WOW6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}'
+                )) {
+                    if (Test-RegKeyExists $clsidPath) {
+                        $null = Set-RegVal $clsidPath 'System.IsPinnedToNameSpaceTree' '0' 'REG_DWORD'
+                    }
+                }
+
+                if ($odPolVer -eq 2) {
+                    Write-Log ([string]::Format((Get-Tr 'LogODPolOk'), $odPolVer, $sysRunRemoved))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogODPolWarn'), $odPolVer, $sysRunRemoved))
+                }
                 $sync.Progress = 23
             }
 
@@ -1807,7 +2057,7 @@ $workerScript = {
         if (Test-Cancelled) { return }
 
         # --- ЭТАП 2: Профили (адаптивный деблоат Win 10/11, визуал, Temp, браузеры, проверка записи) ---
-        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptBrowsers -or $sync.OptHistory) {
+        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptRemoveOneDrive -or $sync.OptBrowsers -or $sync.OptHistory) {
             $sync.Step2      = 'run'
             $sync.StatusKey  = 'StStep2Scan'
             $sync.StatusArgs = @()
@@ -1816,9 +2066,9 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogCloseBr')
                 Stop-Process -Name chrome, msedge, brave, opera, vivaldi, browser, firefox -Force -ErrorAction SilentlyContinue
             }
-            if ($sync.OptProfiles) {
+            if ($sync.OptProfiles -or $sync.OptRemoveOneDrive) {
                 Write-Log (Get-Tr 'LogStopApps')
-                Stop-Process -Name OneDrive, Teams, ms-teams, msedge -Force -ErrorAction SilentlyContinue
+                Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth, Teams, ms-teams, msedge -Force -ErrorAction SilentlyContinue
                 Start-Sleep -Milliseconds 500
             }
 
@@ -1973,6 +2223,15 @@ $workerScript = {
                     }
                 }
 
+                # 2b-OD. Очистка бинарников клиента OneDrive в профиле (AppData\Local\Microsoft\OneDrive; личные файлы НЕ трогаются!)
+                if ($sync.OptRemoveOneDrive) {
+                    $odLocalBin = Join-Path $profile.FullName 'AppData\Local\Microsoft\OneDrive'
+                    if ([System.IO.Directory]::Exists($odLocalBin)) {
+                        Remove-DirFast $odLocalBin
+                        $odProfBinsCleaned++
+                    }
+                }
+
                 # 2b. Очистка кэша обоев профиля (если включён сброс обоев)
                 if ($sync.OptDefaultWallpaper) {
                     $themesDir = Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Windows\Themes'
@@ -1987,7 +2246,7 @@ $workerScript = {
                 }
 
                 # 2c. Твики реестра профиля + обои + клавиатура + контрольная проверка чтения
-                if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard) {
+                if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptRemoveOneDrive) {
                     $hive = Mount-ProfileHive -Profile $profile -SidByPath $profData.SidByPath
                     if (-not $hive) {
                         Write-Log ([string]::Format((Get-Tr 'LogProfSkip'), $profile.Name))
@@ -2070,6 +2329,20 @@ $workerScript = {
                                 }
                             }
 
+                            if ($sync.OptRemoveOneDrive) {
+                                $odRunKey = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run"
+                                foreach ($vn in (Get-RegValueNames $odRunKey)) {
+                                    $vData = "$(Get-RegValueRaw $odRunKey $vn)"
+                                    if ($vn -match 'OneDrive' -or $vData -match 'OneDrive') {
+                                        if (Remove-RegVal $odRunKey $vn) { $odProfRunCleaned++ }
+                                    }
+                                }
+                                $odUserClsid = "$($hive.Root)\Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}"
+                                if (Test-RegKeyExists $odUserClsid) {
+                                    $null = Set-RegVal $odUserClsid 'System.IsPinnedToNameSpaceTree' '0' 'REG_DWORD'
+                                }
+                            }
+
                             if ($sync.OptKeyboard -and $kbdOrderedSpecs) {
                                 $kRes = Set-ProfileKeyboardLayouts -RegRoot $hive.Root -OrderedSpecs $kbdOrderedSpecs -ReplaceOthers ([bool]$sync.OptKbdReplace) -IsActiveCurrentUser $isCurrentActive
                                 if ($kRes.Ok) {
@@ -2086,6 +2359,9 @@ $workerScript = {
 
                 $sync.ProfilesDone = $idx
                 $sync.Progress = 25 + [int](45 * ($idx / [math]::Max(1, $profiles.Count)))
+            }
+            if ($sync.OptRemoveOneDrive) {
+                Write-Log ([string]::Format((Get-Tr 'LogODProfSummary'), $odProfBinsCleaned, $odProfRunCleaned))
             }
             $sync.Step2 = 'done'
         } else {
@@ -2913,6 +3189,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                         <CheckBox x:Name="ChkWinUtil"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkPolicies"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkProvisioned" Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkNoOneDrive"  Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkHiber"       Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkProfiles"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkVisuals"     Style="{StaticResource ModernCheckBox}"/>
@@ -3113,7 +3390,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                 <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
                         Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
                         Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.3" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
+                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.3.1" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>
@@ -3158,6 +3435,7 @@ $chkRestore       = $window.FindName('ChkRestore')
 $chkWinUtil       = $window.FindName('ChkWinUtil')
 $chkPolicies      = $window.FindName('ChkPolicies')
 $chkProvisioned   = $window.FindName('ChkProvisioned')
+$chkNoOneDrive    = $window.FindName('ChkNoOneDrive')
 $chkHiber         = $window.FindName('ChkHiber')
 $chkProfiles      = $window.FindName('ChkProfiles')
 $chkVisuals       = $window.FindName('ChkVisuals')
@@ -3211,7 +3489,7 @@ $btnClose         = $window.FindName('BtnClose')
 
 $btnVersion.Content = "v$appVersion"
 $allCheckboxes = @(
-    $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkHiber,
+    $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkNoOneDrive, $chkHiber,
     $chkProfiles, $chkVisuals, $chkDefaultWall, $chkKeyboard, $chkKbdReplace, $chkBrowsers, $chkHistory,
     $chkSysClean, $chkWinSxS, $chkNetPrint, $chkSfcDism, $chkRestartExp, $chkAutoSaveLog
 )
@@ -3538,6 +3816,7 @@ function Sync-CheckboxesFromState {
     $chkWinUtil.IsChecked     = [bool]$sync.OptWinUtil
     $chkPolicies.IsChecked    = [bool]$sync.OptPolicies
     $chkProvisioned.IsChecked = [bool]$sync.OptProvisioned
+    $chkNoOneDrive.IsChecked  = [bool]$sync.OptRemoveOneDrive
     $chkHiber.IsChecked       = [bool]$sync.OptHiber
     $chkProfiles.IsChecked    = [bool]$sync.OptProfiles
     $chkVisuals.IsChecked     = [bool]$sync.OptVisuals
@@ -3562,6 +3841,7 @@ function Read-CheckboxesToState {
     $sync.OptWinUtil         = [bool]$chkWinUtil.IsChecked
     $sync.OptPolicies        = [bool]$chkPolicies.IsChecked
     $sync.OptProvisioned     = [bool]$chkProvisioned.IsChecked
+    $sync.OptRemoveOneDrive  = [bool]$chkNoOneDrive.IsChecked
     $sync.OptHiber           = [bool]$chkHiber.IsChecked
     $sync.OptProfiles         = [bool]$chkProfiles.IsChecked
     $sync.OptVisuals          = [bool]$chkVisuals.IsChecked
@@ -3633,7 +3913,9 @@ function Invoke-CompletionNotify([bool]$IsWarning) {
 
 function Invoke-GuiAutoSaveLog {
     if (-not [bool]$chkAutoSaveLog.IsChecked) { return }
-    if ($sync.LogAll.Count -eq 0) { return }
+    $runLines = $sync.RunLog.ToArray()
+    if (-not $runLines -or $runLines.Length -eq 0) { $runLines = $sync.LogAll.ToArray() }
+    if (-not $runLines -or $runLines.Length -eq 0) { return }
     $t = $L[$sync.Lang]
     if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
         try {
@@ -3641,7 +3923,7 @@ function Invoke-GuiAutoSaveLog {
             if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
             $fileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
             $fullOut  = Join-Path $logsDir $fileName
-            [System.IO.File]::WriteAllLines($fullOut, $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
+            [System.IO.File]::WriteAllLines($fullOut, $runLines, [System.Text.UTF8Encoding]::new($true))
             Add-UiLogLine ([string]::Format($t.LogAutoLogOk, $fullOut)) $true
             return
         } catch {}
@@ -3703,6 +3985,7 @@ function Update-DynamicLabels {
 function Apply-Language($lang) {
     $sync.Lang = $lang
     $t = $L[$lang]
+    foreach ($uk in @($script:uiCache.Keys)) { $script:uiCache[$uk] = '' }
 
     $window.Title = "$($t.Title) v$appVersion"
     $cfgStr = if ($sync.HasConfig) { $t.CfgAuto } else { $t.CfgInter }
@@ -3750,6 +4033,7 @@ function Apply-Language($lang) {
     $chkWinUtil.Content     = $t.ChkWinUtil
     $chkPolicies.Content    = $t.ChkPolicies
     $chkProvisioned.Content = $t.ChkProvisioned
+    $chkNoOneDrive.Content  = $t.ChkNoOneDrive
     $chkHiber.Content       = $t.ChkHiber
     $chkProfiles.Content    = $t.ChkProfiles
     $chkVisuals.Content     = $t.ChkVisuals
@@ -3772,6 +4056,7 @@ function Apply-Language($lang) {
     $chkWinUtil.ToolTip     = $t.TipWinUtil
     $chkPolicies.ToolTip    = $t.TipPolicies
     $chkProvisioned.ToolTip = $t.TipProvisioned
+    $chkNoOneDrive.ToolTip  = $t.TipNoOneDrive
     $chkHiber.ToolTip       = $t.TipHiber
     $chkProfiles.ToolTip    = $t.TipProfiles
     $chkVisuals.ToolTip     = $t.TipVisuals
@@ -3858,7 +4143,7 @@ function Start-BackgroundJob([bool]$AuditOnly) {
     if (-not $AuditOnly) {
         Read-CheckboxesToState
         $anyTask = ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or
-                    $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or
+                    $sync.OptRemoveOneDrive -or $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or
                     $sync.OptKeyboard -or $sync.OptBrowsers -or
                     $sync.OptHistory -or $sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or
                     $sync.OptSfcDism -or $sync.OptRestartExplorer -or ($sync.PostAction -ne 'none'))
@@ -3878,6 +4163,10 @@ function Start-BackgroundJob([bool]$AuditOnly) {
         $sync.IsFinished    = $false
     }
 
+    $sync.RunLog          = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $script:warnCount     = 0
+    $script:errCount      = 0
+    Update-LogCounters
     $sync.IsAuditMode     = $AuditOnly
     $sync.AuditFinished   = $false
     $sync.HasError        = $false
@@ -4048,6 +4337,7 @@ $btnSavePreset.Add_Click({
         OptWinUtil         = $sync.OptWinUtil
         OptPolicies        = $sync.OptPolicies
         OptProvisioned     = $sync.OptProvisioned
+        OptRemoveOneDrive  = $sync.OptRemoveOneDrive
         OptHiber           = $sync.OptHiber
         OptProfiles         = $sync.OptProfiles
         OptVisuals          = $sync.OptVisuals
