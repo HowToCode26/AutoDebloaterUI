@@ -1,68 +1,32 @@
 @echo off
 chcp 65001 >nul
 set "SELF=%~f0"
+set "SRC_DIR=%~dp0"
 set "RAW_ARGS=%*"
-set "WORK_DIR=%ProgramData%\AutoDebloaterUI"
 set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "PS_EXE=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
 
-:: 1. Проверка прав администратора (с сохранением CLI-аргументов)
+:: 1. Проверка прав администратора (с сохранением CLI-аргументов и возвратом кода в /silent)
 net session >nul 2>&1
 if %errorLevel% neq 0 (
-    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$a = $env:RAW_ARGS; if ([string]::IsNullOrWhiteSpace($a)) { Start-Process -FilePath $env:SELF -Verb RunAs } else { Start-Process -FilePath $env:SELF -ArgumentList $a -Verb RunAs }"
-    exit /b
+    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$a=''+$env:RAW_ARGS; $sil=($a -match '(^|\s)[/-](silent|quiet)(\s|$)'); $p=if([string]::IsNullOrWhiteSpace($a)){Start-Process -FilePath $env:SELF -Verb RunAs -PassThru}else{Start-Process -FilePath $env:SELF -ArgumentList $a -Verb RunAs -PassThru}; if($sil -and $p){$p.WaitForExit(); exit $p.ExitCode}"
+    exit /b %errorLevel%
 )
 
-:: 2. Самокопирование в %ProgramData%\AutoDebloaterUI (исходные файлы на флешке/ПК не трогаются)
-if /i not "%~dp0"=="%WORK_DIR%\" (
-    if not exist "%WORK_DIR%" mkdir "%WORK_DIR%" >nul 2>&1
-    copy /y "%~f0" "%WORK_DIR%\run.bat" >nul
-
-    if exist "%~dp0config.json" (
-        copy /y "%~dp0config.json" "%WORK_DIR%\config.json" >nul
-    ) else (
-        if exist "%WORK_DIR%\config.json" del /f /q "%WORK_DIR%\config.json" >nul 2>&1
-    )
-
-    if exist "%~dp0winutil.ps1" (
-        copy /y "%~dp0winutil.ps1" "%WORK_DIR%\winutil.ps1" >nul
-    ) else (
-        if exist "%WORK_DIR%\winutil.ps1" del /f /q "%WORK_DIR%\winutil.ps1" >nul 2>&1
-    )
-
-    if exist "%~dp0settings.json" (
-        copy /y "%~dp0settings.json" "%WORK_DIR%\settings.json" >nul
-    ) else (
-        if exist "%WORK_DIR%\settings.json" del /f /q "%WORK_DIR%\settings.json" >nul 2>&1
-    )
-
-    if exist "%~dp0exclude_profiles.txt" (
-        copy /y "%~dp0exclude_profiles.txt" "%WORK_DIR%\exclude_profiles.txt" >nul
-    ) else (
-        if exist "%WORK_DIR%\exclude_profiles.txt" del /f /q "%WORK_DIR%\exclude_profiles.txt" >nul 2>&1
-    )
-
-    set "SRC_DIR=%~dp0"
-    "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false)); Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
-    exit /b
-)
-
-:: 3. Извлечение скрипта (UTF-8 с BOM для PS 5.1) и мгновенный запуск без чёрной консоли
-set "TMP_PS1=%WORK_DIR%\AutoDebloaterUI_GUI.ps1"
-"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$f = Get-Content -LiteralPath $env:SELF -Encoding UTF8; $start = ($f | Select-String -Pattern '^###PS_START###$' | Select-Object -First 1).LineNumber; if ($start) { [System.IO.File]::WriteAllLines($env:TMP_PS1, $f[$start..($f.Count-1)], [System.Text.UTF8Encoding]::new($true)); Start-Process -FilePath $env:PS_EXE -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$env:TMP_PS1) -WindowStyle Hidden } else { Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.', 'Error', 'OK', 'Error'); exit 1 }"
-exit /b
+:: 2. Безопасное извлечение в защищённую случайную папку %TEMP% администратора (без ProgramData) и запуск
+"%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "$base=$env:TEMP; if(-not $base -or -not [IO.Directory]::Exists($base)){$base=Join-Path $env:SystemRoot 'Temp'}; $wd=Join-Path $base ('ADUI_'+[guid]::NewGuid().ToString('N').Substring(0,10)); [void][IO.Directory]::CreateDirectory($wd); foreach($fn in @('config.json','winutil.ps1','settings.json','exclude_profiles.txt')){$s=Join-Path $env:SRC_DIR $fn; if([IO.File]::Exists($s)){[IO.File]::Copy($s,(Join-Path $wd $fn),$true)}}; $u8=[Text.UTF8Encoding]::new($false); [IO.File]::WriteAllText((Join-Path $wd 'src_path.txt'),(''+$env:SRC_DIR),$u8); [IO.File]::WriteAllText((Join-Path $wd 'src_file.txt'),(''+$env:SELF),$u8); [IO.File]::WriteAllText((Join-Path $wd 'cli_args.txt'),(''+$env:RAW_ARGS),$u8); $raw=[IO.File]::ReadAllText($env:SELF,[Text.Encoding]::UTF8); $m=[char]10+'###PS_START###'; $idx=$raw.IndexOf($m); if($idx -lt 0){Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Failed to extract AutoDebloaterUI script.','Error','OK','Error'); exit 2}; $body=$raw.Substring($idx+$m.Length).TrimStart([char]13,[char]10); $psFile=Join-Path $wd 'AutoDebloaterUI_GUI.ps1'; [IO.File]::WriteAllText($psFile,$body,[Text.UTF8Encoding]::new($true)); $sil=((''+$env:RAW_ARGS) -match '(^|\s)[/-](silent|quiet)(\s|$)'); $al=@('-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',$psFile); if($sil){$p=Start-Process -FilePath $env:PS_EXE -ArgumentList $al -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode}else{Start-Process -FilePath $env:PS_EXE -ArgumentList $al -WindowStyle Hidden; exit 0}"
+exit /b %errorLevel%
 
 ###PS_START###
 $sysDrive       = if ($env:SystemDrive) { $env:SystemDrive } else { 'C:' }
 $sysDriveLetter = $sysDrive.TrimEnd(':')
 $sysRoot        = if ($env:SystemRoot) { $env:SystemRoot } else { "$sysDrive\Windows" }
-$progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\ProgramData" }
 Set-Location "$sysDrive\"
 
-$appVersion       = '1.4'
+$appVersion       = '1.4.1'
 $repoOwner        = 'HowToCode26'
 $repoName         = 'AutoDebloaterUI'
-$workDir          = Join-Path $progData 'AutoDebloaterUI'
+$workDir          = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $cfgPath          = Join-Path $workDir 'config.json'
 $localWinUtilPath = Join-Path $workDir 'winutil.ps1'
 $settingsWorkPath = Join-Path $workDir 'settings.json'
@@ -135,6 +99,14 @@ $cliWallpaper   = ($cliTokens -contains 'wallpaper')
 $cliNoOneDrive  = ($cliTokens -contains 'noonedrive')
 $cliAppCaches   = ($cliTokens -contains 'appcaches')
 $cliCleanStale  = ($cliTokens -contains 'cleanstale')
+$cliStaleDays   = 180
+foreach ($tk in $cliTokens) {
+    if ($tk -match '^cleanstale[:=](\d+)$') {
+        $cliCleanStale = $true
+        $parsedD = [int]$matches[1]
+        if ($parsedD -ge 1) { $cliStaleDays = $parsedD }
+    }
+}
 $cliNoPass      = ($cliTokens -contains 'nopass')
 $cliClassPower  = ($cliTokens -contains 'classpower')
 $cliDomainSync  = ($cliTokens -contains 'domainsync')
@@ -219,9 +191,9 @@ $L = @{
         CfgAuto          = 'WinUtil: Авто (config.json)'
         CfgInter         = 'WinUtil: Интерактивный'
         CfgLocalTag      = ' + локальный winutil.ps1'
-        BadgeUsb         = 'Запущено из ProgramData — флешку можно вынимать'
-        BadgeLocal       = 'Автономный режим (ProgramData)'
-        BadgeNet         = 'Сетевой запуск — автономная копия в ProgramData'
+        BadgeUsb         = 'Запущено из %TEMP% админа — флешку можно вынимать'
+        BadgeLocal       = 'Автономный режим (%TEMP% админа)'
+        BadgeNet         = 'Сетевой запуск — автономная копия в %TEMP%'
         Step1Title       = '1. Система / WinUtil'
         Step2Title       = '2. Профили'
         Step3Title       = '3. Очистка / Сервис'
@@ -241,7 +213,7 @@ $L = @{
         ChkRestore       = 'Создать точку восстановления системы перед началом'
         ChkWinUtil       = 'Запустить Chris Titus WinUtil (онлайн + офлайн-подхват winutil.ps1)'
         ChkPolicies      = 'Закрепить системные политики HKLM (реклама, Copilot, виджеты/новости, OOBE)'
-        ChkProvisioned   = 'Удалить рекламные Provisioned UWP-приложения (для новых профилей)'
+        ChkProvisioned   = 'Удалить рекламные UWP-приложения и Copilot (текущие и новые профили)'
         ChkHiber         = 'Отключить гибернацию и «Быстрый запуск» (powercfg /h off)'
         ChkProfiles      = 'Деблоат всех профилей (адаптивно под Win 10/11 + проверка записи + автозагрузка)'
         ChkVisuals       = 'Упростить визуальные эффекты и анимации интерфейса (8 твиков)'
@@ -254,8 +226,8 @@ $L = @{
         ChkShutdown      = 'Автоматически выключить ПК через 20 секунд после завершения'
         TipRestore       = "Создаёт точку восстановления Windows (Checkpoint-Computer) на системном диске перед изменениями.`n`nЕсли точка уже создавалась за последние 24 часа, скрипт запишет предупреждение и продолжит работу."
         TipWinUtil       = "Проверяет доступ к christitus.com (TLS 1.2) и запускает официальный Chris Titus WinUtil (если интернета нет — автоматически подхватывает локальный winutil.ps1).`n`nВ авторежиме (с config.json — 19 твиков) в фоне выполняет:`n• Телеметрия и приватность: режет телеметрию Windows и задачи сбора данных, журнал действий (Activity History), геолокацию и подгрузку утилит из BIOS (WPBT);`n• Службы, ОЗУ и диск: переводит десятки некритичных служб в «Вручную», объединяет процессы svchost.exe, отключает P2P-раздачу обновлений (Delivery Optimization), индексацию поиска (WSearch) и чистит системный Temp;`n• Интерфейс и Проводник: убирает веб-поиск Bing и Store из «Пуска», отключает автоопределение типа папок, виджеты/новости и упрощает визуальные эффекты (Win 11: классическое меню ПКМ и «Завершить задачу»);`n• Приложения и Edge: запрещает автоустановку рекламных приложений, фоновые UWP и вырезает телеметрию, рекламу и ассистента покупок внутри Edge.`n`nЕсли рядом нет config.json — откроется интерактивное окно WinUtil."
-        TipPolicies      = "Записывает машинные политики в HKLM\SOFTWARE\Policies и сразу проверяет их чтением [VERIFIED]:`n• запрещает автоустановку потребительских приложений и советы (CloudContent);`n• отключает Copilot (WindowsCopilot);`n• отключает виджеты на Windows 11 или «Новости и интересы» на Windows 10;`n• отключает фоновый режим, ускорение запуска, предзагрузку вкладок и боковую панель Edge (без затрагивания WebView2);`n• отключает экран «Давайте завершим настройку устройства» после обновлений.`n`nПолитики действуют сразу для всех текущих и будущих пользователей и устойчивы к обновлениям Windows."
-        TipProvisioned   = "Удаляет предустановленные рекламные UWP-пакеты из образа системы (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, потребительский Teams.`n`nПосле этого они больше не будут автоматически устанавливаться новым пользователям. Store, Xbox, Калькулятор и Фото не затрагиваются."
+        TipPolicies      = "Записывает машинные политики в HKLM\SOFTWARE\Policies и сразу проверяет их чтением [VERIFIED]:`n• запрещает автоустановку потребительских приложений и советы (CloudContent);`n• отключает Copilot (WindowsCopilot);`n• отключает виджеты на Windows 11 или «Новости и интересы» на Windows 10;`n• отключает фоновый режим, ускорение запуска и боковую панель Chromium Edge (4 политики без затрагивания WebView2);`n• отключает экран «Давайте завершим настройку устройства» после обновлений.`n`nПолитики действуют сразу для всех текущих и будущих пользователей и устойчивы к обновлениям Windows."
+        TipProvisioned   = "Удаляет рекламные UWP-пакеты из образа системы (Remove-AppxProvisionedPackage) и у всех текущих пользователей (Remove-AppxPackage -AllUsers): Microsoft.Copilot, Microsoft.BingSearch, Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, To Do, Feedback Hub, Zune Video, потребительский Teams.`n`nStore, Xbox, Калькулятор, Ножницы и Фото не затрагиваются."
         TipHiber         = "Выполняет powercfg /h off — отключает гибернацию и «Быстрый запуск», удаляя hiberfil.sys (освобождает 3–12 ГБ).`n`nПо умолчанию снято, чтобы не отключать гибернацию на личных ноутбуках."
         TipProfiles      = "Проходит по всем профилям пользователей (включая шаблон Default, пропуская служебные defaultuser0/TEMP/.bak) с 3 попытками загрузки занятых кустов реестра и контрольной проверкой [VERIFIED]:`n• отключает фоновые приложения, рекламный ID, 9 флагов ContentDeliveryManager и экран OOBE;`n• на Windows 11: скрывает виджеты, кнопку Copilot и возвращает классическое меню ПКМ;`n• завершает активные OneDrive/Teams/Edge и удаляет их записи из автозагрузки профилей."
         TipVisuals       = "Отключает лишние анимации окон и панели задач, тени значков, Aero Peek, уменьшает задержку меню и отключает показ содержимого окна при перетаскивании (DragFullWindows = 0).`n`nПо умолчанию снято — удобно включать на офисных и слабых ПК."
@@ -319,7 +291,7 @@ $L = @{
         LogPolWarn       = '  [WARN] Политики HKLM: записано {0}/{1}, подтверждено {2}/{1}.'
         LogProvStart     = '[1/3] Поиск и удаление рекламных Provisioned UWP-пакетов...'
         LogProvRem       = '  -> Удалён Provisioned-пакет: {0}'
-        LogProvDone      = '  [OK] Удалено Provisioned-пакетов: {0}'
+        LogProvDone      = '  [OK] Удалено UWP-пакетов: Provisioned={0}, у существующих пользователей={1}'
         LogHiber         = '[1/3] Отключение гибернации и быстрого запуска (powercfg /h off)...'
         LogStep1Skip     = '[1/3] Системный этап пропущен пользователем.'
         LogCloseBr       = '[2/3] Закрытие открытых браузеров перед очисткой...'
@@ -373,7 +345,7 @@ $L = @{
         ChkRestartExp    = 'Перезапустить Проводник (explorer.exe) для немедленного применения настроек UI'
         TipRestartExp    = "Кратковременно перезапускает процесс explorer.exe после завершения работы, чтобы классическое меню ПКМ Windows 11, скрытие виджетов и настройки визуальных эффектов вступили в силу сразу без перезагрузки ПК.`n`nАвтоматически пропускается, если выбрана перезагрузка или выключение ПК."
         ChkAutoSaveLog   = 'Автосохранение лога в Logs\'
-        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.4_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
+        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.4.1_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
         PostActLabel     = 'После завершения:'
         PostActNone      = 'Ничего'
         PostActReboot    = 'Перезагрузить'
@@ -456,9 +428,9 @@ $L = @{
         LogODProfSummary = '[2/3] [OK] OneDrive по профилям: удалено установок в AppData: {0}, записей Run: {1}.'
         LogAuditOneDrive = '[Аудит] OneDrive: политика запрета {0}/2 | задач в Планировщике: {1} | установок в профилях: {2}'
         ChkAppCaches     = 'Очистить кэши Microsoft Teams (Classic/New) и Office во всех профилях (учётки сохраняются)'
-        TipAppCaches     = "Безопасно очищает файловые кэши Microsoft Teams (Classic и New Teams WebView) и кэш документов Microsoft Office (OfficeFileCache / Wef) во всех профилях пользователей.`n`nУчётные записи, токены входа и сохранённые документы НЕ удаляются."
+        TipAppCaches     = "Безопасно очищает файловые кэши Microsoft Teams (Classic и New Teams WebView) и кэш веб-надстроек Microsoft Office (Wef) во всех профилях пользователей.`n`nOfficeFileCache (несинхронизированные документы OneDrive/SharePoint), учётные записи и токены входа НЕ затрагиваются."
         ChkStaleProfiles = 'Удалить неактивные профили пользователей старше 180 дней (белый список защищён)'
-        TipStaleProfiles = "Удаляет с компьютера давно неиспользуемые профили (старше 180 дней по реальной дате последнего входа в Windows ProfileList) через штатный механизм Win32_UserProfile.Delete().`n`nЖёсткий белый список (НИКОГДА не удаляются): Administrator, Admin, Default, Public, текущий пользователь, все загруженные сессии и имена из необязательного exclude_profiles.txt рядом со скриптом.`n`nПо умолчанию снято и НЕ входит в пресеты — включайте осознанно на общих школьных ПК."
+        TipStaleProfiles = "Удаляет с компьютера давно неиспользуемые профили (старше 180 дней по реальной дате последнего входа в Windows ProfileList) через штатный механизм Win32_UserProfile.Delete().`n`nЖёсткий белый список (НИКОГДА не удаляются): встроенный администратор (RID 500), все участники локальной группы «Администраторы» (S-1-5-32-544), Administrator/Admin/Default/Public, текущий пользователь, все загруженные сессии и имена из необязательного exclude_profiles.txt.`n`nПо умолчанию снято и НЕ входит в пресеты — включайте осознанно на общих школьных ПК."
         ChkBrowserNoPass = 'Запретить сохранение паролей и карт в Chrome и Edge (политики HKLM)'
         TipBrowserNoPass = "Прописывает официальные политики HKLM для Google Chrome и Microsoft Edge с контрольной проверкой [VERIFIED]:`n• PasswordManagerEnabled = 0 (отключает предложение сохранять пароли);`n• AutofillCreditCardEnabled = 0 (отключает автозаполнение банковских карт).`n`nПо умолчанию снято — идеально для общих школьных и офисных компьютеров."
         ChkClassPower    = 'Настроить электропитание для уроков и проекторов (от сети: без сна, экран 60 мин, USB)'
@@ -491,6 +463,19 @@ $L = @{
         LogAuditStale    = '[Аудит] Неактивные профили (>180 дн.): {0} (~{1} ГБ)'
         LogInvSaved      = '[OK] Сводка ПК добавлена в таблицу: {0}'
         LogInvSkip       = '[INFO] Запись в Inventory.csv пропущена (исходная папка недоступна для записи).'
+        LogWinSilentStd  = '[1/3] Тихий режим без config.json: запуск WinUtil с пресетом -Preset Standard...'
+        LogWinDoneOk     = '  [OK] WinUtil завершил работу без ошибок (код: 0).'
+        LogWinDoneWarn   = '  [WARN] WinUtil завершился с кодом возврата: {0}.'
+        LogDismHealthErr = '  [ERROR] DISM RestoreHealth завершился с ошибкой (код: {0}).'
+        LogSfcErr        = '  [ERROR] SFC /scannow завершился с ошибкой (код: {0}).'
+        LogWinSxSErr     = '  [ERROR] DISM StartComponentCleanup завершился с ошибкой (код: {0}).'
+        LogHiveUnloadErr = '  [ERROR] Не удалось выгрузить куст реестра HKU\{0} (профиль может остаться заблокированным).'
+        ConfirmRunTitle  = 'Подтверждение запуска'
+        ConfirmRunApps   = 'Сейчас запущены следующие приложения, они будут принудительно закрыты: {0}'
+        ConfirmRunStale  = 'Включено удаление неактивных профилей пользователей (старше {0} дней). Это действие необратимо.'
+        ConfirmRunAsk    = 'Продолжить выполнение?'
+        ConfirmCloseTitle = 'Выполнение не завершено'
+        ConfirmCloseBody  = 'Задача сейчас выполняется. Принудительно остановить работу и закрыть окно?'
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -498,9 +483,9 @@ $L = @{
         CfgAuto          = 'WinUtil: Auto (config.json)'
         CfgInter         = 'WinUtil: Interactive'
         CfgLocalTag      = ' + local winutil.ps1'
-        BadgeUsb         = 'Running from ProgramData — safe to remove USB'
-        BadgeLocal       = 'Standalone mode (ProgramData)'
-        BadgeNet         = 'Network launch — running locally from ProgramData'
+        BadgeUsb         = 'Running from admin %TEMP% — safe to remove USB'
+        BadgeLocal       = 'Standalone mode (admin %TEMP%)'
+        BadgeNet         = 'Network launch — running locally from admin %TEMP%'
         Step1Title       = '1. System / WinUtil'
         Step2Title       = '2. Profiles'
         Step3Title       = '3. Cleanup / Maint.'
@@ -520,7 +505,7 @@ $L = @{
         ChkRestore       = 'Create a System Restore Point before making changes'
         ChkWinUtil       = 'Run Chris Titus WinUtil (online + offline winutil.ps1 fallback)'
         ChkPolicies      = 'Lock down HKLM System Policies (ads, Copilot, widgets/feeds, OOBE)'
-        ChkProvisioned   = 'Remove consumer Provisioned UWP bloatware (for future profiles)'
+        ChkProvisioned   = 'Remove consumer UWP bloatware & Copilot app (existing & future profiles)'
         ChkHiber         = 'Disable Hibernation and Fast Startup (powercfg /h off)'
         ChkProfiles      = 'Debloat all user profiles (Win 10/11 aware + read-back verify + startup)'
         ChkVisuals       = 'Simplify UI animations and visual effects (8 tweaks)'
@@ -533,8 +518,8 @@ $L = @{
         ChkShutdown      = 'Automatically shut down PC 20 seconds after completion'
         TipRestore       = "Creates a Windows System Restore Point (Checkpoint-Computer) on the system drive before making changes.`n`nIf Windows enforces the 24-hour cooldown, a warning is logged and execution continues safely."
         TipWinUtil       = "Checks connectivity to christitus.com (TLS 1.2) and runs the official Chris Titus WinUtil (automatically falls back to a local winutil.ps1 when offline).`n`nIn auto mode (with config.json — 19 tweaks), it runs in the background:`n• Telemetry & Privacy: disables Windows telemetry & scheduled collectors, Activity History, Location tracking, and UEFI/BIOS bloatware injection (WPBT);`n• Services, RAM & Disk: switches dozens of non-essential services to Manual, consolidates svchost.exe processes, disables P2P Delivery Optimization, disables Search Indexing (WSearch), and cleans system Temp files;`n• Shell & UI: removes Bing & Store web search from Start, disables Explorer folder auto-discovery, disables Widgets/Feeds, optimizes display effects (Win 11: classic context menu & End Task on taskbar);`n• Apps & Edge: blocks consumer app auto-installs, disables background UWP apps, and strips telemetry, ads, and shopping assistant inside Edge.`n`nIf config.json is not present, opens the interactive WinUtil window."
-        TipPolicies      = "Writes machine-wide policies under HKLM\SOFTWARE\Policies and verifies each with read-back [VERIFIED]:`n• blocks consumer app auto-installs and tips (CloudContent);`n• disables Copilot (WindowsCopilot);`n• disables Widgets on Windows 11 or News & Interests on Windows 10;`n• disables Edge Startup Boost, Background Mode, Prelaunch, Tab Preloading, and Sidebar (WebView2 untouched);`n• blocks the post-update 'Let's finish setting up your device' OOBE screen.`n`nPolicies apply to all current and future users and survive Windows Updates."
-        TipProvisioned   = "Removes pre-installed consumer UWP packages from the OS image (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, consumer Teams.`n`nPrevents reinstallation for new user profiles. Store, Xbox, Calculator, and Photos are untouched."
+        TipPolicies      = "Writes machine-wide policies under HKLM\SOFTWARE\Policies and verifies each with read-back [VERIFIED]:`n• blocks consumer app auto-installs and tips (CloudContent);`n• disables Copilot (WindowsCopilot);`n• disables Widgets on Windows 11 or News & Interests on Windows 10;`n• disables Chromium Edge Startup Boost, Background Mode, and Sidebar (4 active policies, WebView2 untouched);`n• blocks the post-update 'Let's finish setting up your device' OOBE screen.`n`nPolicies apply to all current and future users and survive Windows Updates."
+        TipProvisioned   = "Removes consumer UWP packages from the OS image (Remove-AppxProvisionedPackage) and for all existing users (Remove-AppxPackage -AllUsers): Microsoft.Copilot, Microsoft.BingSearch, Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, To Do, Feedback Hub, Zune Video, consumer Teams.`n`nStore, Xbox, Calculator, Snipping Tool, and Photos are untouched."
         TipHiber         = "Runs powercfg /h off to disable Hibernation and Fast Startup, deleting hiberfil.sys (typically frees 3–12 GB).`n`nUnchecked by default to preserve hibernation on personal laptops."
         TipProfiles      = "Processes all user profiles (including Default, skipping system/temp profiles like defaultuser0/TEMP/.bak) with 3 reg-load retries and read-back verification [VERIFIED]:`n• disables background apps, Advertising ID, 9 ContentDeliveryManager flags, and OOBE prompt;`n• on Windows 11: hides Widgets, Copilot button, and restores classic right-click menu;`n• stops running OneDrive/Teams/Edge processes and removes their startup entries."
         TipVisuals       = "Disables extra window/taskbar animations, icon shadows, Aero Peek, lowers menu delay, and disables showing window contents while dragging (DragFullWindows = 0).`n`nUnchecked by default — ideal for older or office PCs."
@@ -598,7 +583,7 @@ $L = @{
         LogPolWarn       = '  [WARN] HKLM Policies: written {0}/{1}, verified {2}/{1}.'
         LogProvStart     = '[1/3] Scanning & removing consumer Provisioned UWP packages...'
         LogProvRem       = '  -> Removed Provisioned package: {0}'
-        LogProvDone      = '  [OK] Provisioned packages removed: {0}'
+        LogProvDone      = '  [OK] UWP packages removed: Provisioned={0}, existing users={1}'
         LogHiber         = '[1/3] Disabling Hibernation and Fast Startup (powercfg /h off)...'
         LogStep1Skip     = '[1/3] System stage skipped by user.'
         LogCloseBr       = '[2/3] Closing open browsers before cleanup...'
@@ -652,7 +637,7 @@ $L = @{
         ChkRestartExp    = 'Restart Windows Explorer (explorer.exe) to apply UI tweaks immediately'
         TipRestartExp    = "Briefly restarts explorer.exe after completion so Windows 11 classic context menu, hidden Widgets, and visual tweaks take effect immediately without rebooting.`n`nAutomatically skipped if Reboot or Shutdown is selected."
         ChkAutoSaveLog   = 'Auto-save log to Logs\'
-        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.4_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
+        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.4.1_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
         PostActLabel     = 'After completion:'
         PostActNone      = 'None'
         PostActReboot    = 'Reboot'
@@ -735,9 +720,9 @@ $L = @{
         LogODProfSummary = '[2/3] [OK] OneDrive across profiles: AppData installs cleaned: {0}, Run entries removed: {1}.'
         LogAuditOneDrive = '[Audit] OneDrive: block policy {0}/2 | Scheduled Tasks: {1} | per-profile installs: {2}'
         ChkAppCaches     = 'Clean Microsoft Teams (Classic/New) & Office caches across all profiles (keeps logins)'
-        TipAppCaches     = "Safely clears file caches for Microsoft Teams (Classic and New Teams WebView) and Microsoft Office (OfficeFileCache / Wef) across all user profiles.`n`nUser accounts, sign-in tokens, and saved documents are NOT deleted."
+        TipAppCaches     = "Safely clears file caches for Microsoft Teams (Classic and New Teams WebView) and Microsoft Office web add-in cache (Wef) across all user profiles.`n`nOfficeFileCache (pending OneDrive/SharePoint edits), user accounts, and sign-in tokens are NEVER touched."
         ChkStaleProfiles = 'Delete inactive user profiles older than 180 days (protected whitelist)'
-        TipStaleProfiles = "Deletes long-unused local/domain profiles (older than 180 days based on actual Windows ProfileList logon timestamp) via the official Win32_UserProfile.Delete() API.`n`nHardcoded whitelist (NEVER deleted): Administrator, Admin, Default, Public, current user, any currently loaded session, plus names in an optional exclude_profiles.txt next to the script.`n`nUnchecked by default and excluded from all presets — opt-in only for shared/school PCs."
+        TipStaleProfiles = "Deletes long-unused local/domain profiles (older than 180 days based on actual Windows ProfileList logon timestamp) via the official Win32_UserProfile.Delete() API.`n`nHardcoded whitelist (NEVER deleted): built-in Administrator (RID 500), all members of local Administrators (S-1-5-32-544), Administrator/Admin/Default/Public, current user, any loaded session, plus names in an optional exclude_profiles.txt.`n`nUnchecked by default and excluded from all presets — opt-in only for shared/school PCs."
         ChkBrowserNoPass = 'Block password saving & credit card autofill in Chrome & Edge (HKLM policies)'
         TipBrowserNoPass = "Writes official HKLM policies for Google Chrome and Microsoft Edge with [VERIFIED] read-back:`n• PasswordManagerEnabled = 0 (disables password save prompts);`n• AutofillCreditCardEnabled = 0 (disables payment card autofill).`n`nUnchecked by default — ideal for shared school and office computers."
         ChkClassPower    = 'Configure classroom & projector power plan (AC: never sleep, display 60m, USB)'
@@ -770,6 +755,19 @@ $L = @{
         LogAuditStale    = '[Audit] Inactive profiles (>180 days): {0} (~{1} GB)'
         LogInvSaved      = '[OK] PC summary appended to inventory: {0}'
         LogInvSkip       = '[INFO] Inventory.csv write skipped (launch folder not writable).'
+        LogWinSilentStd  = '[1/3] Silent mode without config.json: running WinUtil with -Preset Standard...'
+        LogWinDoneOk     = '  [OK] WinUtil finished cleanly (exit code: 0).'
+        LogWinDoneWarn   = '  [WARN] WinUtil finished with non-zero exit code: {0}.'
+        LogDismHealthErr = '  [ERROR] DISM RestoreHealth failed (exit code: {0}).'
+        LogSfcErr        = '  [ERROR] SFC /scannow failed (exit code: {0}).'
+        LogWinSxSErr     = '  [ERROR] DISM StartComponentCleanup failed (exit code: {0}).'
+        LogHiveUnloadErr = '  [ERROR] Failed to unload registry hive HKU\{0} (profile may remain locked).'
+        ConfirmRunTitle  = 'Confirm Start'
+        ConfirmRunApps   = 'The following apps are currently running and will be force-closed: {0}'
+        ConfirmRunStale  = 'Deletion of inactive user profiles (older than {0} days) is enabled. This cannot be undone.'
+        ConfirmRunAsk    = 'Continue?'
+        ConfirmCloseTitle = 'Job In Progress'
+        ConfirmCloseBody  = 'A job is currently running. Stop it and close the window?'
     }
 }
 
@@ -926,6 +924,9 @@ $sync = [hashtable]::Synchronized(@{
     OptRestartExplorer  = $false
     OptAutoSaveLog      = $true
     OptInventoryCsv     = $true
+    IsSilent            = $cliSilent
+    StaleDays           = $cliStaleDays
+    LiveLogPath         = ''
     RunWarnCount        = 0
     RunErrCount         = 0
     InvRecord           = $null
@@ -1046,6 +1047,7 @@ $script:cleanupTriggered = $false
 $script:skipSelfCleanup  = $false
 function Invoke-SelfCleanup {
     if ($script:cleanupTriggered -or $script:skipSelfCleanup) { return }
+    if (-not $workDir -or ((Split-Path -Leaf $workDir) -notmatch '^ADUI_[0-9a-fA-F]+$')) { return }
     $script:cleanupTriggered = $true
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'cmd.exe'
@@ -1100,8 +1102,9 @@ function Write-InventoryCsvRow {
     if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
     $csvPath = Join-Path $logsDir 'Inventory.csv'
 
-    # Эксклюзивная блокировка файла с повторами — безопасно при одновременной записи с нескольких ПК по сети
-    for ($attempt = 1; $attempt -le 12; $attempt++) {
+    # Эксклюзивная блокировка файла с повторами и случайной задержкой (jitter) — безопасно для всего класса по сети
+    $rng = New-Object System.Random
+    for ($attempt = 1; $attempt -le 25; $attempt++) {
         $fs = $null
         try {
             $fs = [System.IO.FileStream]::new(
@@ -1124,7 +1127,7 @@ function Write-InventoryCsvRow {
             $fs.Flush()
             return $csvPath
         } catch [System.IO.IOException] {
-            Start-Sleep -Milliseconds 250
+            Start-Sleep -Milliseconds ($rng.Next(150, 501))
         } catch {
             return $null
         } finally {
@@ -1154,6 +1157,9 @@ $workerScript = {
         $sync.LogQueue.Enqueue([pscustomobject]@{ Text = $line; Verbose = $IsVerbose; Summary = $isSummary })
         $sync.LogAll.Enqueue($line)
         $sync.RunLog.Enqueue($line)
+        if ($sync.LiveLogPath) {
+            try { [System.IO.File]::AppendAllText($sync.LiveLogPath, ($line + "`r`n"), [System.Text.UTF8Encoding]::new($false)) } catch {}
+        }
     }
 
     function Format-DurationText([int]$TotalSec) {
@@ -1582,12 +1588,41 @@ $workerScript = {
         }
     }
 
-    function Get-StaleProfileCandidates([int]$DaysThreshold = 180) {
-        $cutoff = (Get-Date).AddDays(-$DaysThreshold)
-        $curSid = ''
-        try { $curSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch {}
+    function Get-LocalAdminSids {
+        $sids = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        try {
+            if (Get-Command Get-LocalGroupMember -ErrorAction SilentlyContinue) {
+                foreach ($m in @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop)) {
+                    if ($m.SID -and $m.SID.Value) { [void]$sids.Add([string]$m.SID.Value) }
+                }
+            }
+        } catch {}
+        if ($sids.Count -eq 0) {
+            try {
+                $admSid  = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+                $admName = ($admSid.Translate([System.Security.Principal.NTAccount]).Value -split '\\')[-1]
+                $grp     = [ADSI]"WinNT://./$admName,group"
+                foreach ($mem in @($grp.Invoke('Members'))) {
+                    try {
+                        $mSidBytes = $mem.GetType().InvokeMember('objectSid', 'GetProperty', $null, $mem, $null)
+                        if ($mSidBytes) {
+                            $mSid = New-Object System.Security.Principal.SecurityIdentifier($mSidBytes, 0)
+                            [void]$sids.Add($mSid.Value)
+                        }
+                    } catch {}
+                }
+            } catch {}
+        }
+        return $sids
+    }
 
-        # Жёсткий белый список защищённых профилей + опциональный exclude_profiles.txt
+    function Get-StaleProfileCandidates([int]$DaysThreshold = 180) {
+        $cutoff    = (Get-Date).AddDays(-$DaysThreshold)
+        $curSid    = ''
+        try { $curSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch {}
+        $adminSids = Get-LocalAdminSids
+
+        # Жёсткий белый список защищённых профилей + RID 500 + локальные администраторы + exclude_profiles.txt
         $whitelist = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($w in @('administrator', 'admin', 'default', 'public', 'all users', 'default user', 'defaultuser0', 'localservice', 'networkservice', 'systemprofile')) {
             [void]$whitelist.Add($w)
@@ -1609,7 +1644,9 @@ $workerScript = {
         try {
             foreach ($sid in $plKey.GetSubKeyNames()) {
                 if ($sid -notmatch '^S-1-5-21-') { continue }
+                if ($sid -match '-500$') { continue }
                 if ($curSid -and ($sid -ieq $curSid)) { continue }
+                if ($adminSids -and $adminSids.Contains($sid)) { continue }
                 # Если куст SID сейчас загружен в HKU — пользователь активен, пропускаем!
                 if (Test-RegKeyExists "HKU\$sid") { continue }
 
@@ -1622,7 +1659,7 @@ $workerScript = {
                     if (-not [System.IO.Directory]::Exists($expPath)) { continue }
 
                     $leafName = Split-Path -Leaf $expPath
-                    if ($whitelist.Contains($leafName)) { continue }
+                    if ($whitelist.Contains($leafName) -or ($leafName -match '^administrator(\.|$)')) { continue }
 
                     # Используем реальную дату входа Windows ProfileList (иммунную к нашим reg load!), с фоллбэком на NTUSER.DAT
                     $loadDt   = Convert-RegFileTime ($sk.GetValue('LocalProfileLoadTimeHigh'))   ($sk.GetValue('LocalProfileLoadTimeLow'))
@@ -1727,6 +1764,8 @@ $workerScript = {
         return @{ Profiles = $result.ToArray(); SidByPath = $sidByPath }
     }
 
+    $script:hiveSeq = 0
+
     function Mount-ProfileHive {
         param($Profile, $SidByPath)
         $ntuser = Join-Path $Profile.FullName 'NTUSER.DAT'
@@ -1743,8 +1782,8 @@ $workerScript = {
             }
         }
 
-        $safeName = $Profile.Name -replace '[^a-zA-Z0-9]', '_'
-        $hiveName = "AutoDebloatHive_$safeName"
+        $script:hiveSeq++
+        $hiveName = "ADUI_$($script:hiveSeq)"
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             reg load "HKU\$hiveName" "$ntuser" >$null 2>&1
             if ($LASTEXITCODE -eq 0) {
@@ -1757,14 +1796,31 @@ $workerScript = {
 
     function Dismount-ProfileHive($HiveInfo) {
         if ($HiveInfo -and $HiveInfo.Loaded -and $HiveInfo.HiveName) {
-            foreach ($delayMs in @(100, 300, 600)) {
+            $unloaded = $false
+            foreach ($delayMs in @(100, 300, 600, 1000)) {
                 [gc]::Collect()
                 [gc]::WaitForPendingFinalizers()
                 Start-Sleep -Milliseconds $delayMs
                 reg unload "HKU\$($HiveInfo.HiveName)" >$null 2>&1
-                if ($LASTEXITCODE -eq 0) { break }
+                if ($LASTEXITCODE -eq 0) { $unloaded = $true; break }
+            }
+            if (-not $unloaded) {
+                Write-Log ([string]::Format((Get-Tr 'LogHiveUnloadErr'), $HiveInfo.HiveName))
             }
         }
+    }
+
+    function Clear-LeftoverAduiHives {
+        try {
+            [gc]::Collect()
+            [gc]::WaitForPendingFinalizers()
+            foreach ($hkName in @([Microsoft.Win32.Registry]::Users.GetSubKeyNames())) {
+                if ($hkName -match '^ADUI_\d+$') {
+                    Start-Sleep -Milliseconds 250
+                    reg unload "HKU\$hkName" >$null 2>&1
+                }
+            }
+        } catch {}
     }
 
     function Invoke-ExternalLogged {
@@ -1822,8 +1878,6 @@ $workerScript = {
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'BackgroundModeEnabled';          Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\BackgroundModeEnabled' },
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'HubsSidebarEnabled';             Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\HubsSidebarEnabled' },
         @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'StandaloneHubsSidebarEnabled';   Val = '0'; Type = 'REG_DWORD'; Label = 'Edge\StandaloneHubsSidebarEnabled' },
-        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\MicrosoftEdge\Main';     Name = 'AllowPrelaunch';                 Val = '0'; Type = 'REG_DWORD'; Label = 'MicrosoftEdge\AllowPrelaunch' },
-        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\MicrosoftEdge\TabPreloader'; Name = 'AllowTabPreloading';         Val = '0'; Type = 'REG_DWORD'; Label = 'MicrosoftEdge\AllowTabPreloading' },
         @{ Path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement'; Name = 'ScoobeSystemSettingEnabled'; Val = '0'; Type = 'REG_DWORD'; Label = 'UserProfileEngagement\ScoobeSystemSettingEnabled' }
     )
     if ($sync.IsWin11) {
@@ -1843,12 +1897,13 @@ $workerScript = {
     $bloatPatterns = @(
         'Clipchamp.Clipchamp',
         'Microsoft.BingNews',
+        'Microsoft.BingSearch',
         'Microsoft.BingWeather',
+        'Microsoft.Copilot',
         'Microsoft.Getstarted',
         'Microsoft.MicrosoftOfficeHub',
         'Microsoft.MicrosoftSolitaireCollection',
         'Microsoft.People',
-        'Microsoft.SkypeApp',
         'Microsoft.Todos',
         'Microsoft.WindowsFeedbackHub',
         'Microsoft.ZuneVideo',
@@ -2213,7 +2268,7 @@ $workerScript = {
             foreach ($np in $browserNoPassPolicies) { if (Test-RegVal $np.Path $np.Name $np.Val) { $npOk++ } }
             Write-Log ([string]::Format((Get-Tr 'LogAuditNoPass'), $npOk))
 
-            $staleList  = @(Get-StaleProfileCandidates 180)
+            $staleList  = @(Get-StaleProfileCandidates $sync.StaleDays)
             $staleBytes = [long]0
             foreach ($stP in $staleList) {
                 if (Test-Cancelled) { return }
@@ -2333,9 +2388,24 @@ $workerScript = {
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogRestoreStart')
                 try {
+                    $getLastRpSeq = {
+                        try {
+                            $rp = Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Sort-Object SequenceNumber | Select-Object -Last 1
+                            if ($rp) { return [int]$rp.SequenceNumber }
+                        } catch {}
+                        return -1
+                    }
+                    $rpBefore = & $getLastRpSeq
+                    $rpWarn   = $null
                     Enable-ComputerRestore -Drive "$($sync.SysDrive)\" -ErrorAction SilentlyContinue
-                    Checkpoint-Computer -Description "AutoDebloaterUI v$($sync.AppVersion)" -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
-                    Write-Log (Get-Tr 'LogRestoreOk')
+                    Checkpoint-Computer -Description "AutoDebloaterUI v$($sync.AppVersion)" -RestorePointType 'MODIFY_SETTINGS' -WarningVariable rpWarn -WarningAction SilentlyContinue -ErrorAction Stop
+                    $rpAfter  = & $getLastRpSeq
+                    if (($rpBefore -ge 0 -and $rpAfter -gt $rpBefore) -or ($rpBefore -lt 0 -and (-not $rpWarn))) {
+                        Write-Log (Get-Tr 'LogRestoreOk')
+                    } else {
+                        $wMsg = if ($rpWarn) { ($rpWarn | ForEach-Object { "$_" }) -join '; ' } else { '24-hour cooldown or System Restore disabled' }
+                        Write-Log ([string]::Format((Get-Tr 'LogRestoreWarn'), $wMsg))
+                    }
                 } catch {
                     Write-Log ([string]::Format((Get-Tr 'LogRestoreWarn'), $_.Exception.Message))
                 }
@@ -2376,12 +2446,24 @@ $workerScript = {
                             }
                         } catch {}
                     }
-                    $escWu  = $winUtilToRun.Replace("'", "''")
-                    $escCfg = $effectiveCfg.Replace("'", "''")
                     if ($sync.HasConfig) {
                         Write-Log (Get-Tr 'LogWinAuto')
-                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & '$escWu' -Config '$escCfg' -Run *>&1`""
-                        $null = Invoke-ExternalLogged -ExePath 'powershell.exe' -Arguments $cmdArg -UseUtf8 $true
+                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -File `"$winUtilToRun`" -Config `"$effectiveCfg`""
+                        $wuExit = Invoke-ExternalLogged -ExePath 'powershell.exe' -Arguments $cmdArg
+                        if ($wuExit -eq 0) {
+                            Write-Log (Get-Tr 'LogWinDoneOk')
+                        } elseif (-not $sync.CancelRequested) {
+                            Write-Log ([string]::Format((Get-Tr 'LogWinDoneWarn'), $wuExit))
+                        }
+                    } elseif ($sync.IsSilent) {
+                        Write-Log (Get-Tr 'LogWinSilentStd')
+                        $cmdArg = "-NoProfile -ExecutionPolicy Bypass -File `"$winUtilToRun`" -Preset Standard"
+                        $wuExit = Invoke-ExternalLogged -ExePath 'powershell.exe' -Arguments $cmdArg
+                        if ($wuExit -eq 0) {
+                            Write-Log (Get-Tr 'LogWinDoneOk')
+                        } elseif (-not $sync.CancelRequested) {
+                            Write-Log ([string]::Format((Get-Tr 'LogWinDoneWarn'), $wuExit))
+                        }
                     } else {
                         Write-Log (Get-Tr 'LogWinInter')
                         $proc = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$winUtilToRun`"" -PassThru
@@ -2419,6 +2501,7 @@ $workerScript = {
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogProvStart')
                 $provRemoved = 0
+                $appxRemoved = 0
                 try {
                     $pkgs = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $bloatPatterns -contains $_.DisplayName })
                     foreach ($pkg in $pkgs) {
@@ -2430,7 +2513,17 @@ $workerScript = {
                         } catch {}
                     }
                 } catch {}
-                Write-Log ([string]::Format((Get-Tr 'LogProvDone'), $provRemoved))
+                try {
+                    $userPkgs = @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $bloatPatterns -contains $_.Name })
+                    foreach ($upkg in $userPkgs) {
+                        if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+                        try {
+                            Remove-AppxPackage -Package $upkg.PackageFullName -AllUsers -ErrorAction Stop | Out-Null
+                            $appxRemoved++
+                        } catch {}
+                    }
+                } catch {}
+                Write-Log ([string]::Format((Get-Tr 'LogProvDone'), $provRemoved, $appxRemoved))
                 $sync.Progress = 21
             }
 
@@ -2586,7 +2679,7 @@ $workerScript = {
                 $sync.StatusKey  = 'StStaleClean'
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogStaleStart')
-                $staleCands    = @(Get-StaleProfileCandidates 180)
+                $staleCands    = @(Get-StaleProfileCandidates $sync.StaleDays)
                 $staleDeleted  = 0
                 $staleFreedB   = [long]0
                 foreach ($sc in $staleCands) {
@@ -2773,7 +2866,6 @@ $workerScript = {
                         (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache'),
                         (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Code Cache'),
                         (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\GPUCache'),
-                        (Join-Path $profile.FullName 'AppData\Local\Microsoft\Office\16.0\OfficeFileCache'),
                         (Join-Path $profile.FullName 'AppData\Local\Microsoft\Office\16.0\Wef')
                     )
                     foreach ($acDir in $appCacheTargets) {
@@ -3070,11 +3162,19 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogSfcStart')
                 $hCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /RestoreHealth'
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
-                Write-Log ([string]::Format((Get-Tr 'LogDismHealthOk'), $hCode))
+                if ($hCode -eq 0 -or $hCode -eq 3010) {
+                    Write-Log ([string]::Format((Get-Tr 'LogDismHealthOk'), $hCode))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogDismHealthErr'), $hCode))
+                }
                 $sync.Progress = 89
                 $sCode = Invoke-ExternalLogged 'sfc.exe' '/scannow'
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
-                Write-Log ([string]::Format((Get-Tr 'LogSfcOk'), $sCode))
+                if ($sCode -eq 0 -or $sCode -eq 3010) {
+                    Write-Log ([string]::Format((Get-Tr 'LogSfcOk'), $sCode))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogSfcErr'), $sCode))
+                }
                 $sync.Progress = 93
             }
 
@@ -3085,7 +3185,11 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogWinSxS')
                 $dismCode = Invoke-ExternalLogged 'dism.exe' '/Online /Cleanup-Image /StartComponentCleanup'
                 if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
-                Write-Log ([string]::Format((Get-Tr 'LogWinSxSDone'), $dismCode))
+                if ($dismCode -eq 0 -or $dismCode -eq 3010) {
+                    Write-Log ([string]::Format((Get-Tr 'LogWinSxSDone'), $dismCode))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogWinSxSErr'), $dismCode))
+                }
                 $sync.Progress = 97
             }
 
@@ -3095,8 +3199,12 @@ $workerScript = {
                 $sync.StatusArgs = @()
                 Write-Log (Get-Tr 'LogRestartExp')
                 Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Milliseconds 800
-                if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+                $expBack = $false
+                for ($ew = 0; $ew -lt 20; $ew++) {
+                    Start-Sleep -Milliseconds 500
+                    if (Get-Process -Name explorer -ErrorAction SilentlyContinue) { $expBack = $true; break }
+                }
+                if (-not $expBack) {
                     try { Start-Process 'explorer.exe' } catch {}
                 }
                 Write-Log (Get-Tr 'LogRestartExpOk')
@@ -3146,7 +3254,7 @@ $workerScript = {
             }
             $npEnd = 0
             foreach ($np in $browserNoPassPolicies) { if (Test-RegVal $np.Path $np.Name $np.Val) { $npEnd++ } }
-            $staleEnd   = @(Get-StaleProfileCandidates 180).Count
+            $staleEnd   = @(Get-StaleProfileCandidates $sync.StaleDays).Count
             $freeAfterG = if ($freeAfter -gt 0) { [math]::Round(($freeAfter / 1GB), 1) } else { $sync.FreeGBStart }
             $nowDt      = Get-Date
             $sync.InvRecord = @{
@@ -3190,6 +3298,7 @@ $workerScript = {
         }
     }
     finally {
+        Clear-LeftoverAduiHives
         $sw.Stop()
         $sync.ElapsedSec = [int]$sw.Elapsed.TotalSeconds
         $sync.IsRunning  = $false
@@ -3421,6 +3530,29 @@ $winUtilCacheScript = {
 
 # ================= ТИХИЙ РЕЖИМ (/silent) БЕЗ ОКНА WPF =================
 if ($cliSilent) {
+    # Инициализация потокового файла лога (пишется построчно в реальном времени, не теряется при сбое)
+    $logFileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
+    $liveLogFile = ''
+    if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
+        try {
+            $logsDir = Join-Path $srcPath 'Logs'
+            if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+            $candLog = Join-Path $logsDir $logFileName
+            [System.IO.File]::WriteAllText($candLog, '', [System.Text.UTF8Encoding]::new($true))
+            $liveLogFile = $candLog
+        } catch {}
+    }
+    if (-not $liveLogFile) {
+        try {
+            $fbDir = "$sysDrive\AutoDebloaterUI_Logs"
+            if (-not (Test-Path -LiteralPath $fbDir)) { New-Item -ItemType Directory -Path $fbDir -Force | Out-Null }
+            $candLog = Join-Path $fbDir $logFileName
+            [System.IO.File]::WriteAllText($candLog, '', [System.Text.UTF8Encoding]::new($true))
+            $liveLogFile = $candLog
+        } catch {}
+    }
+    $sync.LiveLogPath = $liveLogFile
+
     Set-StayAwake $true
     try {
         $sync.IsRunning   = $true
@@ -3433,28 +3565,13 @@ if ($cliSilent) {
     if (-not $cliNoUpdate) {
         $updInfo = & $updateCheckScript $repoOwner $repoName $appVersion
         if ($updInfo -and $updInfo.Available) {
-            $tsUpd = (Get-Date).ToString('HH:mm:ss')
-            $sync.LogAll.Enqueue("[$tsUpd] $([string]::Format($L[$sync.Lang].LogUpdAvail, $updInfo.Tag, $appVersion))")
+            $tsUpd   = (Get-Date).ToString('HH:mm:ss')
+            $updLine = "[$tsUpd] $([string]::Format($L[$sync.Lang].LogUpdAvail, $updInfo.Tag, $appVersion))"
+            $sync.LogAll.Enqueue($updLine)
+            if ($liveLogFile) {
+                try { [System.IO.File]::AppendAllText($liveLogFile, ($updLine + "`r`n"), [System.Text.UTF8Encoding]::new($false)) } catch {}
+            }
         }
-    }
-
-    # Автосохранение лога в <srcPath>\Logs или в %SystemDrive%\AutoDebloaterUI_Logs
-    $logFileName = "AutoDebloaterUI_v${appVersion}_${pcName}_$((Get-Date).ToString('yyyyMMdd_HHmmss')).txt"
-    $savedLog    = $false
-    if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
-        try {
-            $logsDir = Join-Path $srcPath 'Logs'
-            if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
-            [System.IO.File]::WriteAllLines((Join-Path $logsDir $logFileName), $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
-            $savedLog = $true
-        } catch {}
-    }
-    if (-not $savedLog) {
-        try {
-            $fbDir = "$sysDrive\AutoDebloaterUI_Logs"
-            if (-not (Test-Path -LiteralPath $fbDir)) { New-Item -ItemType Directory -Path $fbDir -Force | Out-Null }
-            [System.IO.File]::WriteAllLines((Join-Path $fbDir $logFileName), $sync.LogAll.ToArray(), [System.Text.UTF8Encoding]::new($true))
-        } catch {}
     }
 
     if ($sync.OptInventoryCsv -and $sync.InvRecord) {
@@ -3478,8 +3595,15 @@ if ($cliSilent) {
             shutdown /r /t 20 /c "AutoDebloaterUI silent run finished. Rebooting in 20 seconds..."
         }
     }
+
+    # Реальные коды возврата для RMM / GPO / Планировщика: 0=OK, 1=WARN, 2=ERROR, 3=CANCELLED
+    $exitCode = 0
+    if ($sync.WasCancelled) { $exitCode = 3 }
+    elseif ($sync.HasError -or ($sync.RunErrCount -gt 0)) { $exitCode = 2 }
+    elseif ($sync.RunWarnCount -gt 0) { $exitCode = 1 }
+
     Invoke-SelfCleanup
-    exit 0
+    exit $exitCode
 }
 
 # ================= ГРАФИЧЕСКИЙ РЕЖИМ (WPF) =================
@@ -4110,7 +4234,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                 <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
                         Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
                         Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.4" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
+                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.4.1" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>
@@ -4918,6 +5042,32 @@ function Start-BackgroundJob([bool]$AuditOnly) {
             Update-DynamicLabels
             return
         }
+        # Умное подтверждение ТОЛЬКО если реально открыты целевые браузеры/Teams или выбрано удаление профилей
+        if (-not $cliAutoStart) {
+            $warnParts = [System.Collections.Generic.List[string]]::new()
+            $t = $L[$sync.Lang]
+            if ($sync.OptBrowsers -or $sync.OptHistory -or $sync.OptAppCaches) {
+                $checkProcs = [System.Collections.Generic.List[string]]::new()
+                if ($sync.OptBrowsers -or $sync.OptHistory) {
+                    foreach ($pn in @('chrome','msedge','brave','opera','vivaldi','browser','firefox')) { $checkProcs.Add($pn) }
+                }
+                if ($sync.OptAppCaches) {
+                    foreach ($pn in @('Teams','ms-teams')) { $checkProcs.Add($pn) }
+                }
+                $runningApps = @(Get-Process -Name $checkProcs.ToArray() -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique | Sort-Object)
+                if ($runningApps.Count -gt 0) {
+                    $warnParts.Add([string]::Format($t.ConfirmRunApps, ($runningApps -join ', ')))
+                }
+            }
+            if ($sync.OptStaleProfiles) {
+                $warnParts.Add([string]::Format($t.ConfirmRunStale, $sync.StaleDays))
+            }
+            if ($warnParts.Count -gt 0) {
+                $msgText = ($warnParts -join "`n`n") + "`n`n" + $t.ConfirmRunAsk
+                $ans = [System.Windows.MessageBox]::Show($window, $msgText, $t.ConfirmRunTitle, [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning)
+                if ($ans -ne [System.Windows.MessageBoxResult]::Yes) { return }
+            }
+        }
         $sync.Step1         = 'wait'
         $sync.Step2         = 'wait'
         $sync.Step3         = 'wait'
@@ -4967,7 +5117,9 @@ $pollTimer.Add_Tick({
     $item = $null
     $appended = $false
     $cntChanged = $false
-    while ($sync.LogQueue.TryDequeue([ref]$item)) {
+    $drained = 0
+    while (($drained -lt 200) -and $sync.LogQueue.TryDequeue([ref]$item)) {
+        $drained++
         if ($item -is [string]) {
             $entry = [pscustomobject]@{ Text = $item; Verbose = $false; Summary = $true }
         } else {
@@ -4986,7 +5138,7 @@ $pollTimer.Add_Tick({
     $prgMain.Value = $sync.Progress
     Update-DynamicLabels
 
-    if (-not $sync.IsRunning) {
+    if ((-not $sync.IsRunning) -and $sync.LogQueue.IsEmpty) {
         $pollTimer.Stop()
         Set-StayAwake $false
         if ($script:uiStopwatch) { $script:uiStopwatch.Stop() }
@@ -5220,7 +5372,7 @@ $btnRestartExp.Add_Click({
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName       = 'powershell.exe'
-        $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 600; if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { Start-Process 'explorer.exe' }`""
+        $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; $ok=$false; for($i=0;$i -lt 20;$i++){Start-Sleep -Milliseconds 500; if(Get-Process -Name explorer -ErrorAction SilentlyContinue){$ok=$true; break}}; if(-not $ok){Start-Process 'explorer.exe'}`""
         $psi.WindowStyle    = [System.Diagnostics.ProcessWindowStyle]::Hidden
         $psi.CreateNoWindow = $true
         [System.Diagnostics.Process]::Start($psi) | Out-Null
@@ -5458,9 +5610,15 @@ $updDlTimer.Add_Tick({
 
             $script:skipSelfCleanup = $true
             $escTarget = $res.Path.Replace("'", "''")
+            $escCliArg = if ($cliRaw) { $cliRaw.Replace("'", "''") } else { '' }
+            $relaunchCmd = if ($escCliArg) {
+                "Start-Sleep -Milliseconds 900; Start-Process -FilePath '$escTarget' -ArgumentList '$escCliArg'"
+            } else {
+                "Start-Sleep -Milliseconds 900; Start-Process -FilePath '$escTarget'"
+            }
             $psi = New-Object System.Diagnostics.ProcessStartInfo
             $psi.FileName       = 'powershell.exe'
-            $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"Start-Sleep -Milliseconds 900; Start-Process -FilePath '$escTarget'`""
+            $psi.Arguments      = "-NoProfile -WindowStyle Hidden -Command `"$relaunchCmd`""
             $psi.WindowStyle    = [System.Diagnostics.ProcessWindowStyle]::Hidden
             $psi.CreateNoWindow = $true
             [System.Diagnostics.Process]::Start($psi) | Out-Null
@@ -5582,6 +5740,17 @@ $window.Add_ContentRendered({
         Start-BackgroundJob $cliAudit
     } elseif (-not $cliNoUpdate) {
         Start-UpdateCheck $false
+    }
+})
+
+$window.Add_Closing({
+    param($sender, $e)
+    if ($sync.IsRunning) {
+        $t = $L[$sync.Lang]
+        $ans = [System.Windows.MessageBox]::Show($window, $t.ConfirmCloseBody, $t.ConfirmCloseTitle, [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Warning)
+        if ($ans -ne [System.Windows.MessageBoxResult]::Yes) {
+            $e.Cancel = $true
+        }
     }
 })
 
