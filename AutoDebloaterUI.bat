@@ -36,6 +36,12 @@ if /i not "%~dp0"=="%WORK_DIR%\" (
         if exist "%WORK_DIR%\settings.json" del /f /q "%WORK_DIR%\settings.json" >nul 2>&1
     )
 
+    if exist "%~dp0exclude_profiles.txt" (
+        copy /y "%~dp0exclude_profiles.txt" "%WORK_DIR%\exclude_profiles.txt" >nul
+    ) else (
+        if exist "%WORK_DIR%\exclude_profiles.txt" del /f /q "%WORK_DIR%\exclude_profiles.txt" >nul 2>&1
+    )
+
     set "SRC_DIR=%~dp0"
     "%PS_EXE%" -NoProfile -WindowStyle Hidden -Command "[System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_path.txt'), ('' + $env:SRC_DIR), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'src_file.txt'), ('' + $env:SELF), [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText((Join-Path $env:WORK_DIR 'cli_args.txt'), ('' + $env:RAW_ARGS), [System.Text.UTF8Encoding]::new($false)); Start-Process -FilePath (Join-Path $env:WORK_DIR 'run.bat') -WindowStyle Hidden"
     exit /b
@@ -53,7 +59,7 @@ $sysRoot        = if ($env:SystemRoot) { $env:SystemRoot } else { "$sysDrive\Win
 $progData       = if ($env:ProgramData) { $env:ProgramData } else { "$sysDrive\ProgramData" }
 Set-Location "$sysDrive\"
 
-$appVersion       = '1.3.1'
+$appVersion       = '1.4'
 $repoOwner        = 'HowToCode26'
 $repoName         = 'AutoDebloaterUI'
 $workDir          = Join-Path $progData 'AutoDebloaterUI'
@@ -125,9 +131,15 @@ $cliShutdown   = ($cliTokens -contains 'shutdown')
 $cliNoUpdate   = ($cliTokens -contains 'noupdate')
 $cliWinSxS     = ($cliTokens -contains 'winsxs')
 $cliRepair     = ($cliTokens -contains 'repair')
-$cliWallpaper  = ($cliTokens -contains 'wallpaper')
-$cliNoOneDrive = ($cliTokens -contains 'noonedrive')
-$cliLatvian    = ($cliTokens -contains 'lv') -or ($cliTokens -contains 'latvian')
+$cliWallpaper   = ($cliTokens -contains 'wallpaper')
+$cliNoOneDrive  = ($cliTokens -contains 'noonedrive')
+$cliAppCaches   = ($cliTokens -contains 'appcaches')
+$cliCleanStale  = ($cliTokens -contains 'cleanstale')
+$cliNoPass      = ($cliTokens -contains 'nopass')
+$cliClassPower  = ($cliTokens -contains 'classpower')
+$cliDomainSync  = ($cliTokens -contains 'domainsync')
+$cliNoInventory = ($cliTokens -contains 'noinventory')
+$cliLatvian     = ($cliTokens -contains 'lv') -or ($cliTokens -contains 'latvian')
 $cliKbdReplace = ($cliTokens -contains 'kbdreplace')
 $cliKbdRaw     = ''
 foreach ($tk in $cliTokens) {
@@ -235,13 +247,13 @@ $L = @{
         ChkVisuals       = 'Упростить визуальные эффекты и анимации интерфейса (8 твиков)'
         ChkBrowsers      = 'Очистить Temp и кэш браузеров (Chrome, Edge, Brave, Opera, Vivaldi, Yandex, Firefox)'
         ChkHistory       = 'Удалить историю посещений браузеров (пароли и закладки сохраняются)'
-        ChkSysClean      = 'Очистить Корзину, кэш Windows Update (с ожиданием служб) и Delivery Optimization'
+        ChkSysClean      = 'Очистить Корзину, Windows Update, Delivery Optimization, Windows\Temp и дампы сбоев'
         ChkWinSxS        = 'Очистить хранилище компонентов WinSxS (DISM StartComponentCleanup)'
         ChkNetPrint      = 'Сбросить кэш DNS и очистить очередь спулера печати (Print Spooler)'
         ChkSfcDism       = 'Проверить и восстановить целостность Windows (DISM RestoreHealth + SFC)'
         ChkShutdown      = 'Автоматически выключить ПК через 20 секунд после завершения'
         TipRestore       = "Создаёт точку восстановления Windows (Checkpoint-Computer) на системном диске перед изменениями.`n`nЕсли точка уже создавалась за последние 24 часа, скрипт запишет предупреждение и продолжит работу."
-        TipWinUtil       = "Проверяет доступ к christitus.com (с принудительным TLS 1.2) и запускает официальный Chris Titus WinUtil.`n`nЕсли интернета нет, скрипт проверит наличие локального файла winutil.ps1 рядом с собой и запустит его в офлайн-режиме."
+        TipWinUtil       = "Проверяет доступ к christitus.com (TLS 1.2) и запускает официальный Chris Titus WinUtil (если интернета нет — автоматически подхватывает локальный winutil.ps1).`n`nВ авторежиме (с config.json — 19 твиков) в фоне выполняет:`n• Телеметрия и приватность: режет телеметрию Windows и задачи сбора данных, журнал действий (Activity History), геолокацию и подгрузку утилит из BIOS (WPBT);`n• Службы, ОЗУ и диск: переводит десятки некритичных служб в «Вручную», объединяет процессы svchost.exe, отключает P2P-раздачу обновлений (Delivery Optimization), индексацию поиска (WSearch) и чистит системный Temp;`n• Интерфейс и Проводник: убирает веб-поиск Bing и Store из «Пуска», отключает автоопределение типа папок, виджеты/новости и упрощает визуальные эффекты (Win 11: классическое меню ПКМ и «Завершить задачу»);`n• Приложения и Edge: запрещает автоустановку рекламных приложений, фоновые UWP и вырезает телеметрию, рекламу и ассистента покупок внутри Edge.`n`nЕсли рядом нет config.json — откроется интерактивное окно WinUtil."
         TipPolicies      = "Записывает машинные политики в HKLM\SOFTWARE\Policies и сразу проверяет их чтением [VERIFIED]:`n• запрещает автоустановку потребительских приложений и советы (CloudContent);`n• отключает Copilot (WindowsCopilot);`n• отключает виджеты на Windows 11 или «Новости и интересы» на Windows 10;`n• отключает фоновый режим, ускорение запуска, предзагрузку вкладок и боковую панель Edge (без затрагивания WebView2);`n• отключает экран «Давайте завершим настройку устройства» после обновлений.`n`nПолитики действуют сразу для всех текущих и будущих пользователей и устойчивы к обновлениям Windows."
         TipProvisioned   = "Удаляет предустановленные рекламные UWP-пакеты из образа системы (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, потребительский Teams.`n`nПосле этого они больше не будут автоматически устанавливаться новым пользователям. Store, Xbox, Калькулятор и Фото не затрагиваются."
         TipHiber         = "Выполняет powercfg /h off — отключает гибернацию и «Быстрый запуск», удаляя hiberfil.sys (освобождает 3–12 ГБ).`n`nПо умолчанию снято, чтобы не отключать гибернацию на личных ноутбуках."
@@ -249,7 +261,7 @@ $L = @{
         TipVisuals       = "Отключает лишние анимации окон и панели задач, тени значков, Aero Peek, уменьшает задержку меню и отключает показ содержимого окна при перетаскивании (DragFullWindows = 0).`n`nПо умолчанию снято — удобно включать на офисных и слабых ПК."
         TipBrowsers      = "Закрывает поддерживаемые браузеры и очищает AppData\Local\Temp и кэши во всех профилях для Chrome, Edge, Brave, Opera / Opera GX, Vivaldi, Yandex Browser и Firefox.`n`nПароли, закладки, история, куки и расширения НЕ удаляются."
         TipHistory       = "Удаляет файлы истории посещений в Chromium-браузерах (Chrome, Edge, Brave, Opera, Vivaldi, Yandex) во всех профилях.`n`nПароли, закладки и куки сохраняются. История Firefox намеренно пропускается, чтобы не повредить закладки в places.sqlite."
-        TipSysClean      = "Выполняет системную очистку на системном диске:`n• очищает Корзину всех пользователей;`n• останавливает wuauserv, bits и UsoSvc с реальным ожиданием статуса Stopped (до 15 сек), очищает SoftwareDistribution\Download и возвращает службы обратно;`n• очищает кэш Delivery Optimization."
+        TipSysClean      = "Выполняет безопасную системную очистку на системном диске (личные файлы не затрагиваются):`n• очищает Корзину всех пользователей;`n• неблокирующе останавливает wuauserv, bits и UsoSvc (до 15 сек без зависаний), очищает SoftwareDistribution\Download и возвращает службы обратно;`n• очищает кэш Delivery Optimization;`n• удаляет временные файлы и отчёты сбоев: Windows\Temp, Minidump, MEMORY.DMP, отчёты WER и CrashDumps в профилях."
         TipWinSxS        = "Запускает DISM /Online /Cleanup-Image /StartComponentCleanup для удаления устаревших версий системных компонентов в папке WinSxS.`n`nОбычно освобождает 2–10 ГБ на давно работающих ПК, но может занять 3–10 минут, поэтому по умолчанию снято."
         TipNetPrint      = "Выполняет профилактику сети и печати:`n• сбрасывает DNS-кэш (ipconfig /flushdns);`n• останавливает службу «Диспетчер печати» (Spooler), удаляет зависшие задания в System32\spool\PRINTERS и запускает службу обратно."
         TipSfcDism       = "Запускает полную проверку и восстановление системных файлов Windows:`n• DISM /Online /Cleanup-Image /RestoreHealth;`n• sfc /scannow.`n`nПроцесс может занять 10–25 минут — используйте на проблемных или подтормаживающих машинах."
@@ -345,7 +357,7 @@ $L = @{
         UpdTitle         = 'Доступно обновление'
         UpdHeading       = 'Доступна новая версия AutoDebloaterUI {0}'
         UpdBody          = 'Вы хотите скачать и обновить программу автоматически прямо сейчас?'
-        UpdNote          = 'Будет обновлён только файл AutoDebloaterUI.bat. Ваши config.json и settings.json останутся без изменений.'
+        UpdNote          = 'По умолчанию обновляется только AutoDebloaterUI.bat, а config.json и settings.json остаются нетронутыми.'
         UpdVerLabel      = 'Текущая версия: v{0}  →  Новая версия: {1}'
         UpdBtnYes        = 'Да, обновить'
         UpdBtnNo         = 'Нет'
@@ -361,7 +373,7 @@ $L = @{
         ChkRestartExp    = 'Перезапустить Проводник (explorer.exe) для немедленного применения настроек UI'
         TipRestartExp    = "Кратковременно перезапускает процесс explorer.exe после завершения работы, чтобы классическое меню ПКМ Windows 11, скрытие виджетов и настройки визуальных эффектов вступили в силу сразу без перезагрузки ПК.`n`nАвтоматически пропускается, если выбрана перезагрузка или выключение ПК."
         ChkAutoSaveLog   = 'Автосохранение лога в Logs\'
-        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.3.1_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
+        TipAutoSaveLog   = "Автоматически сохраняет полный отчёт работы (Logs\AutoDebloaterUI_v1.4_<ПК>_<Дата>.txt) в папку запуска (например, на флешку) после каждого прогона или аудита."
         PostActLabel     = 'После завершения:'
         PostActNone      = 'Ничего'
         PostActReboot    = 'Перезагрузить'
@@ -443,6 +455,42 @@ $L = @{
         LogODPolWarn     = '  [WARN] Политика запрета OneDrive (HKLM): подтверждено {0}/2, очищено системных Run: {1}.'
         LogODProfSummary = '[2/3] [OK] OneDrive по профилям: удалено установок в AppData: {0}, записей Run: {1}.'
         LogAuditOneDrive = '[Аудит] OneDrive: политика запрета {0}/2 | задач в Планировщике: {1} | установок в профилях: {2}'
+        ChkAppCaches     = 'Очистить кэши Microsoft Teams (Classic/New) и Office во всех профилях (учётки сохраняются)'
+        TipAppCaches     = "Безопасно очищает файловые кэши Microsoft Teams (Classic и New Teams WebView) и кэш документов Microsoft Office (OfficeFileCache / Wef) во всех профилях пользователей.`n`nУчётные записи, токены входа и сохранённые документы НЕ удаляются."
+        ChkStaleProfiles = 'Удалить неактивные профили пользователей старше 180 дней (белый список защищён)'
+        TipStaleProfiles = "Удаляет с компьютера давно неиспользуемые профили (старше 180 дней по реальной дате последнего входа в Windows ProfileList) через штатный механизм Win32_UserProfile.Delete().`n`nЖёсткий белый список (НИКОГДА не удаляются): Administrator, Admin, Default, Public, текущий пользователь, все загруженные сессии и имена из необязательного exclude_profiles.txt рядом со скриптом.`n`nПо умолчанию снято и НЕ входит в пресеты — включайте осознанно на общих школьных ПК."
+        ChkBrowserNoPass = 'Запретить сохранение паролей и карт в Chrome и Edge (политики HKLM)'
+        TipBrowserNoPass = "Прописывает официальные политики HKLM для Google Chrome и Microsoft Edge с контрольной проверкой [VERIFIED]:`n• PasswordManagerEnabled = 0 (отключает предложение сохранять пароли);`n• AutofillCreditCardEnabled = 0 (отключает автозаполнение банковских карт).`n`nПо умолчанию снято — идеально для общих школьных и офисных компьютеров."
+        ChkClassPower    = 'Настроить электропитание для уроков и проекторов (от сети: без сна, экран 60 мин, USB)'
+        TipClassPower    = "Настраивает активную схему питания Windows для работы от сети (AC) через powercfg:`n• отключает переход в сон от сети (standby-timeout-ac 0);`n• увеличивает таймаут отключения экрана до 60 минут (monitor-timeout-ac 60);`n• отключает выборочное отключение питания USB, чтобы не отваливались интерактивные доски и принтеры.`n`nНастройки от батареи (DC) не изменяются. По умолчанию снято."
+        ChkDomainSync    = 'Синхронизировать время и обновить доменные политики (w32tm + gpupdate)'
+        TipDomainSync    = "Выполняет профилактику доменного ПК с жёсткими таймаутами (не зависает без сети):`n• при необходимости запускает службу времени Windows (w32time) и выполняет w32tm /resync /force;`n• обновляет групповые политики домена (gpupdate /force, таймаут 45 сек).`n`nПо умолчанию снято — полезно для школьных ПК после каникул и простоя."
+        ChkInventoryCsv  = 'Сводка в Inventory.csv'
+        TipInventoryCsv  = "После каждого аудита или прогона безопасно (с блокировкой файла для сетевых папок) дописывает одну строку с характеристиками ПК (CPU, ОЗУ, модель и SMART диска, ОС, свободно до/после, статус политик/OneDrive, WARN/ERR) в Logs\Inventory.csv.`n`nГотово к открытию в Excel и Google Таблицах."
+        UpdChkConfig     = 'Обновить также config.json до рекомендованного (заменит текущий файл)'
+        LogUpdCfgOk      = '[UPDATE] Файл config.json также обновлён до версии {0}.'
+        LogWinCfgFilter  = '  [INFO] Из временной копии config.json исключён WPFTweaksRemoveOneDrive (используется встроенный модуль OneDrive).'
+        StBrowserNoPass  = 'Этап 1/3: Применение политик запрета сохранения паролей (Chrome / Edge)...'
+        StClassPower     = 'Этап 1/3: Настройка электропитания для уроков и проекторов...'
+        StDomainSync     = 'Этап 3/3: Синхронизация времени и обновление политик (w32tm + gpupdate)...'
+        StStaleClean     = 'Этап 2/3: Поиск и удаление неактивных профилей (>180 дней)...'
+        LogNoPassOk      = '[1/3] [VERIFIED] Запрет паролей/карт Chrome & Edge (HKLM): подтверждено {0}/4.'
+        LogNoPassWarn    = '[1/3] [WARN] Запрет паролей/карт Chrome & Edge (HKLM): подтверждено {0}/4.'
+        LogClassPowerOk  = '[1/3] [OK] Электропитание для уроков настроено (AC: без сна, экран 60 мин, USB без отключения).'
+        LogStaleStart    = '[2/3] Проверка неактивных профилей пользователей (старше 180 дней)...'
+        LogStaleDel      = '  -> Удалён неактивный профиль [{0}] (последний вход: {1}, ~{2} МБ)'
+        LogStaleSkip     = '  [WARN] Не удалось удалить профиль [{0}]: {1}'
+        LogStaleDone     = '  [OK] Удалено неактивных профилей (>180 дн.): {0} (освобождено ~{1} ГБ).'
+        LogAppCacheDone  = '[2/3] [OK] Очистка кэшей Microsoft Teams / Office завершена (обработано каталогов: {0}).'
+        LogDumpsClean    = '[3/3] Очистка Windows\Temp, дампов сбоев (Minidump/MEMORY.DMP/CrashDumps) и отчётов WER...'
+        LogDomainSync    = '[3/3] Синхронизация времени (w32tm) и обновление групповых политик (gpupdate /force)...'
+        LogDomainSyncOk  = '  [OK] Синхронизация домена завершена (w32tm код: {0}, gpupdate код: {1}).'
+        LogDomainSyncWrn = '  [WARN] Синхронизация домена завершилась с кодами: w32tm={0}, gpupdate={1} (возможно, нет связи с контроллером).'
+        LogAuditHw       = '[Аудит] Железо: {0} | ОЗУ: {1} ГБ | Диск: {2} [{3}]'
+        LogAuditNoPass   = '[Аудит] Запрет паролей в браузерах (Chrome/Edge): {0}/4'
+        LogAuditStale    = '[Аудит] Неактивные профили (>180 дн.): {0} (~{1} ГБ)'
+        LogInvSaved      = '[OK] Сводка ПК добавлена в таблицу: {0}'
+        LogInvSkip       = '[INFO] Запись в Inventory.csv пропущена (исходная папка недоступна для записи).'
     }
     EN = @{
         Title            = 'AutoDebloaterUI'
@@ -478,13 +526,13 @@ $L = @{
         ChkVisuals       = 'Simplify UI animations and visual effects (8 tweaks)'
         ChkBrowsers      = 'Clean Temp & browser cache (Chrome, Edge, Brave, Opera, Vivaldi, Yandex, Firefox)'
         ChkHistory       = 'Clear browsing history (keeps saved passwords and bookmarks)'
-        ChkSysClean      = 'Empty Recycle Bin, Windows Update cache (service wait) & Delivery Optimization'
+        ChkSysClean      = 'Empty Recycle Bin, Windows Update, Delivery Optimization, Windows\Temp & crash dumps'
         ChkWinSxS        = 'Clean WinSxS component store (DISM StartComponentCleanup)'
         ChkNetPrint      = 'Flush DNS cache & clear stuck Print Spooler jobs'
         ChkSfcDism       = 'Verify & repair Windows integrity (DISM RestoreHealth + SFC)'
         ChkShutdown      = 'Automatically shut down PC 20 seconds after completion'
         TipRestore       = "Creates a Windows System Restore Point (Checkpoint-Computer) on the system drive before making changes.`n`nIf Windows enforces the 24-hour cooldown, a warning is logged and execution continues safely."
-        TipWinUtil       = "Checks connectivity to christitus.com (with enforced TLS 1.2) and runs the official Chris Titus WinUtil script.`n`nIf offline, automatically falls back to a local winutil.ps1 placed next to the script."
+        TipWinUtil       = "Checks connectivity to christitus.com (TLS 1.2) and runs the official Chris Titus WinUtil (automatically falls back to a local winutil.ps1 when offline).`n`nIn auto mode (with config.json — 19 tweaks), it runs in the background:`n• Telemetry & Privacy: disables Windows telemetry & scheduled collectors, Activity History, Location tracking, and UEFI/BIOS bloatware injection (WPBT);`n• Services, RAM & Disk: switches dozens of non-essential services to Manual, consolidates svchost.exe processes, disables P2P Delivery Optimization, disables Search Indexing (WSearch), and cleans system Temp files;`n• Shell & UI: removes Bing & Store web search from Start, disables Explorer folder auto-discovery, disables Widgets/Feeds, optimizes display effects (Win 11: classic context menu & End Task on taskbar);`n• Apps & Edge: blocks consumer app auto-installs, disables background UWP apps, and strips telemetry, ads, and shopping assistant inside Edge.`n`nIf config.json is not present, opens the interactive WinUtil window."
         TipPolicies      = "Writes machine-wide policies under HKLM\SOFTWARE\Policies and verifies each with read-back [VERIFIED]:`n• blocks consumer app auto-installs and tips (CloudContent);`n• disables Copilot (WindowsCopilot);`n• disables Widgets on Windows 11 or News & Interests on Windows 10;`n• disables Edge Startup Boost, Background Mode, Prelaunch, Tab Preloading, and Sidebar (WebView2 untouched);`n• blocks the post-update 'Let's finish setting up your device' OOBE screen.`n`nPolicies apply to all current and future users and survive Windows Updates."
         TipProvisioned   = "Removes pre-installed consumer UWP packages from the OS image (Remove-AppxProvisionedPackage): Clipchamp, Bing News/Weather, Solitaire, GetStarted, Office Hub, People, Skype, To Do, Feedback Hub, Zune Video, consumer Teams.`n`nPrevents reinstallation for new user profiles. Store, Xbox, Calculator, and Photos are untouched."
         TipHiber         = "Runs powercfg /h off to disable Hibernation and Fast Startup, deleting hiberfil.sys (typically frees 3–12 GB).`n`nUnchecked by default to preserve hibernation on personal laptops."
@@ -492,7 +540,7 @@ $L = @{
         TipVisuals       = "Disables extra window/taskbar animations, icon shadows, Aero Peek, lowers menu delay, and disables showing window contents while dragging (DragFullWindows = 0).`n`nUnchecked by default — ideal for older or office PCs."
         TipBrowsers      = "Closes supported browsers and clears AppData\Local\Temp plus caches across all profiles for Chrome, Edge, Brave, Opera / Opera GX, Vivaldi, Yandex Browser, and Firefox.`n`nPasswords, bookmarks, history, cookies, and extensions are NOT deleted."
         TipHistory       = "Deletes browsing history files in Chromium-based browsers (Chrome, Edge, Brave, Opera, Vivaldi, Yandex) across all profiles.`n`nPasswords, bookmarks, and cookies remain intact. Firefox history is skipped to protect bookmarks in places.sqlite."
-        TipSysClean      = "Performs system drive cleanup:`n• empties the Recycle Bin for all users;`n• stops wuauserv, bits, and UsoSvc while polling until Stopped (up to 15s), clears SoftwareDistribution\Download, and restarts services;`n• clears the Delivery Optimization cache."
+        TipSysClean      = "Performs safe system drive cleanup (personal files are never touched):`n• empties the Recycle Bin for all users;`n• stops wuauserv, bits, and UsoSvc non-blockingly (up to 15s without hangs), clears SoftwareDistribution\Download, and restarts services;`n• clears the Delivery Optimization cache;`n• removes system temp & crash data: Windows\Temp, Minidump, MEMORY.DMP, WER reports, and per-profile CrashDumps."
         TipWinSxS        = "Runs DISM /Online /Cleanup-Image /StartComponentCleanup to remove superseded OS component versions in WinSxS.`n`nOften frees 2–10 GB on established PCs, but takes 3–10 minutes, so it is unchecked by default."
         TipNetPrint      = "Network & print maintenance:`n• flushes the DNS resolver cache (ipconfig /flushdns);`n• stops Print Spooler, clears stuck jobs in System32\spool\PRINTERS, and restarts Spooler."
         TipSfcDism       = "Runs full Windows system integrity check and repair:`n• DISM /Online /Cleanup-Image /RestoreHealth;`n• sfc /scannow.`n`nCan take 10–25 minutes — recommended for sluggish or malfunctioning machines."
@@ -588,7 +636,7 @@ $L = @{
         UpdTitle         = 'Update Available'
         UpdHeading       = 'AutoDebloaterUI {0} is available'
         UpdBody          = 'Would you like to download and update the application automatically now?'
-        UpdNote          = 'Only AutoDebloaterUI.bat will be replaced. Your config.json and settings.json will remain untouched.'
+        UpdNote          = 'By default, only AutoDebloaterUI.bat is replaced while config.json and settings.json remain untouched.'
         UpdVerLabel      = 'Current version: v{0}  →  New version: {1}'
         UpdBtnYes        = 'Yes, Update'
         UpdBtnNo         = 'No'
@@ -604,7 +652,7 @@ $L = @{
         ChkRestartExp    = 'Restart Windows Explorer (explorer.exe) to apply UI tweaks immediately'
         TipRestartExp    = "Briefly restarts explorer.exe after completion so Windows 11 classic context menu, hidden Widgets, and visual tweaks take effect immediately without rebooting.`n`nAutomatically skipped if Reboot or Shutdown is selected."
         ChkAutoSaveLog   = 'Auto-save log to Logs\'
-        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.3.1_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
+        TipAutoSaveLog   = "Automatically saves the full log (Logs\AutoDebloaterUI_v1.4_<PC>_<Date>.txt) to the launch folder (e.g. USB drive) after every run or audit."
         PostActLabel     = 'After completion:'
         PostActNone      = 'None'
         PostActReboot    = 'Reboot'
@@ -686,6 +734,42 @@ $L = @{
         LogODPolWarn     = '  [WARN] OneDrive block policy (HKLM): verified {0}/2, system Run entries removed: {1}.'
         LogODProfSummary = '[2/3] [OK] OneDrive across profiles: AppData installs cleaned: {0}, Run entries removed: {1}.'
         LogAuditOneDrive = '[Audit] OneDrive: block policy {0}/2 | Scheduled Tasks: {1} | per-profile installs: {2}'
+        ChkAppCaches     = 'Clean Microsoft Teams (Classic/New) & Office caches across all profiles (keeps logins)'
+        TipAppCaches     = "Safely clears file caches for Microsoft Teams (Classic and New Teams WebView) and Microsoft Office (OfficeFileCache / Wef) across all user profiles.`n`nUser accounts, sign-in tokens, and saved documents are NOT deleted."
+        ChkStaleProfiles = 'Delete inactive user profiles older than 180 days (protected whitelist)'
+        TipStaleProfiles = "Deletes long-unused local/domain profiles (older than 180 days based on actual Windows ProfileList logon timestamp) via the official Win32_UserProfile.Delete() API.`n`nHardcoded whitelist (NEVER deleted): Administrator, Admin, Default, Public, current user, any currently loaded session, plus names in an optional exclude_profiles.txt next to the script.`n`nUnchecked by default and excluded from all presets — opt-in only for shared/school PCs."
+        ChkBrowserNoPass = 'Block password saving & credit card autofill in Chrome & Edge (HKLM policies)'
+        TipBrowserNoPass = "Writes official HKLM policies for Google Chrome and Microsoft Edge with [VERIFIED] read-back:`n• PasswordManagerEnabled = 0 (disables password save prompts);`n• AutofillCreditCardEnabled = 0 (disables payment card autofill).`n`nUnchecked by default — ideal for shared school and office computers."
+        ChkClassPower    = 'Configure classroom & projector power plan (AC: never sleep, display 60m, USB)'
+        TipClassPower    = "Configures the active Windows power plan for mains power (AC) via powercfg:`n• disables AC sleep (standby-timeout-ac 0);`n• sets AC display timeout to 60 minutes (monitor-timeout-ac 60);`n• disables USB Selective Suspend on AC so smartboards and USB printers stay connected.`n`nBattery (DC) settings are left unchanged. Unchecked by default."
+        ChkDomainSync    = 'Sync system time & refresh domain Group Policy (w32tm + gpupdate)'
+        TipDomainSync    = "Performs domain PC refresh with strict timeouts (never hangs when offline):`n• starts Windows Time (w32time) if needed and runs w32tm /resync /force;`n• refreshes Group Policy (gpupdate /force, 45s timeout).`n`nUnchecked by default — useful for school PCs returning from breaks."
+        ChkInventoryCsv  = 'Append Inventory.csv'
+        TipInventoryCsv  = "After every audit or run, safely appends one summary row (CPU, RAM, Disk model & SMART health, OS, Free space before/after, Policy/OneDrive status, WARN/ERR) to Logs\Inventory.csv using exclusive file locking for multi-PC network shares.`n`nReady to open in Excel and Google Sheets."
+        UpdChkConfig     = 'Also update config.json to the recommended version (replaces current file)'
+        LogUpdCfgOk      = '[UPDATE] config.json was also updated to {0}.'
+        LogWinCfgFilter  = '  [INFO] Filtered WPFTweaksRemoveOneDrive from temporary config.json (handled by built-in OneDrive module).'
+        StBrowserNoPass  = 'Stage 1/3: Applying browser password-block policies (Chrome / Edge)...'
+        StClassPower     = 'Stage 1/3: Configuring classroom & projector power plan...'
+        StDomainSync     = 'Stage 3/3: Syncing system time & refreshing Group Policy (w32tm + gpupdate)...'
+        StStaleClean     = 'Stage 2/3: Scanning & removing inactive profiles (>180 days)...'
+        LogNoPassOk      = '[1/3] [VERIFIED] Chrome & Edge password/card block policies (HKLM): verified {0}/4.'
+        LogNoPassWarn    = '[1/3] [WARN] Chrome & Edge password/card block policies (HKLM): verified {0}/4.'
+        LogClassPowerOk  = '[1/3] [OK] Classroom power settings applied (AC: never sleep, display 60m, USB always on).'
+        LogStaleStart    = '[2/3] Scanning inactive user profiles (older than 180 days)...'
+        LogStaleDel      = '  -> Deleted inactive profile [{0}] (last logon: {1}, ~{2} MB)'
+        LogStaleSkip     = '  [WARN] Could not delete profile [{0}]: {1}'
+        LogStaleDone     = '  [OK] Inactive profiles (>180d) deleted: {0} (freed ~{1} GB).'
+        LogAppCacheDone  = '[2/3] [OK] Microsoft Teams / Office cache cleanup finished (folders cleaned: {0}).'
+        LogDumpsClean    = '[3/3] Cleaning Windows\Temp, crash dumps (Minidump/MEMORY.DMP/CrashDumps) & WER reports...'
+        LogDomainSync    = '[3/3] Syncing Windows Time (w32tm) & refreshing Group Policy (gpupdate /force)...'
+        LogDomainSyncOk  = '  [OK] Domain sync completed (w32tm exit: {0}, gpupdate exit: {1}).'
+        LogDomainSyncWrn = '  [WARN] Domain sync finished with codes: w32tm={0}, gpupdate={1} (DC may be unreachable).'
+        LogAuditHw       = '[Audit] Hardware: {0} | RAM: {1} GB | Disk: {2} [{3}]'
+        LogAuditNoPass   = '[Audit] Browser password-block policies (Chrome/Edge): {0}/4'
+        LogAuditStale    = '[Audit] Inactive profiles (>180 days): {0} (~{1} GB)'
+        LogInvSaved      = '[OK] PC summary appended to inventory: {0}'
+        LogInvSkip       = '[INFO] Inventory.csv write skipped (launch folder not writable).'
     }
 }
 
@@ -731,6 +815,32 @@ public static class AutoDebloaterNative {
     public static void SetWallpaper(string path) {
         if (string.IsNullOrEmpty(path)) return;
         SystemParametersInfoW(0x0014, 0, path, 3); // SPI_SETDESKWALLPAPER | SPIF_UPDATEINIFILE | SPIF_SENDCHANGE
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    public struct MEMORYSTATUSEX {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
+
+    public static double GetTotalRamGB() {
+        MEMORYSTATUSEX m = new MEMORYSTATUSEX();
+        m.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+        if (GlobalMemoryStatusEx(ref m)) {
+            return Math.Round(m.ullTotalPhys / 1073741824.0, 1);
+        }
+        return 0;
     }
 }
 '@ -ErrorAction Stop
@@ -793,14 +903,19 @@ $sync = [hashtable]::Synchronized(@{
     OptPolicies        = $true
     OptProvisioned     = $false
     OptRemoveOneDrive  = $false
+    OptBrowserNoPass   = $false
+    OptClassPower      = $false
     OptHiber           = $false
     OptProfiles        = $true
     OptVisuals         = $false
+    OptStaleProfiles   = $false
     OptBrowsers        = $true
+    OptAppCaches       = $false
     OptHistory         = $false
     OptSysClean        = $true
     OptWinSxS          = $false
     OptNetPrint        = $false
+    OptDomainSync      = $false
     OptSfcDism         = $false
     KbdCatalog          = $kbdCatalog
     OptDefaultWallpaper = $false
@@ -810,6 +925,10 @@ $sync = [hashtable]::Synchronized(@{
     OptKbdReplace       = $false
     OptRestartExplorer  = $false
     OptAutoSaveLog      = $true
+    OptInventoryCsv     = $true
+    RunWarnCount        = 0
+    RunErrCount         = 0
+    InvRecord           = $null
     PostAction         = 'none'
     OptShutdown        = $false
     LogFilter          = 'all'
@@ -818,7 +937,7 @@ $sync = [hashtable]::Synchronized(@{
 
 # Применяем сохранённые настройки из settings.json (полная обратная совместимость с v1.1!)
 if ($savedSettings) {
-    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptRemoveOneDrive','OptHiber','OptProfiles','OptVisuals','OptDefaultWallpaper','OptKeyboard','OptKbdReplace','OptBrowsers','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptSfcDism','OptRestartExplorer','OptAutoSaveLog')
+    $optNames = @('OptRestore','OptWinUtil','OptPolicies','OptProvisioned','OptRemoveOneDrive','OptBrowserNoPass','OptClassPower','OptHiber','OptProfiles','OptVisuals','OptStaleProfiles','OptDefaultWallpaper','OptKeyboard','OptKbdReplace','OptBrowsers','OptAppCaches','OptHistory','OptSysClean','OptWinSxS','OptNetPrint','OptDomainSync','OptSfcDism','OptRestartExplorer','OptAutoSaveLog','OptInventoryCsv')
     foreach ($n in $optNames) {
         if ($null -ne $savedSettings.$n) { $sync[$n] = [bool]$savedSettings.$n }
     }
@@ -860,25 +979,28 @@ function Set-SyncPreset([string]$mode) {
         'safe' {
             $sync.OptRestore = $true;  $sync.OptWinUtil = $true;  $sync.OptPolicies = $true;  $sync.OptProvisioned = $false
             $sync.OptHiber   = $false; $sync.OptProfiles = $true; $sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
-            $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $false
-            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptAppCaches = $false; $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS = $false
+            $sync.OptNetPrint = $false; $sync.OptDomainSync = $false; $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
             $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
+            $sync.OptBrowserNoPass = $false; $sync.OptClassPower = $false; $sync.OptStaleProfiles = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
         'full' {
             $sync.OptRestore = $true;  $sync.OptWinUtil = $true;  $sync.OptPolicies = $true;  $sync.OptProvisioned = $true
             $sync.OptHiber   = $true;  $sync.OptProfiles = $true; $sync.OptVisuals  = $true;  $sync.OptBrowsers    = $true
-            $sync.OptHistory = $true;  $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
-            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptAppCaches = $true; $sync.OptHistory = $true; $sync.OptSysClean = $true; $sync.OptWinSxS = $false
+            $sync.OptNetPrint = $true; $sync.OptDomainSync = $false; $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
             $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
+            $sync.OptBrowserNoPass = $false; $sync.OptClassPower = $false; $sync.OptStaleProfiles = $false
             $sync.PostAction = 'shutdown'; $sync.OptShutdown = $true
         }
         'clean' {
             $sync.OptRestore = $false; $sync.OptWinUtil = $false; $sync.OptPolicies = $false; $sync.OptProvisioned = $false
             $sync.OptHiber   = $false; $sync.OptProfiles = $false;$sync.OptVisuals  = $false; $sync.OptBrowsers    = $true
-            $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS   = $false; $sync.OptNetPrint    = $true
-            $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
+            $sync.OptAppCaches = $true; $sync.OptHistory = $false; $sync.OptSysClean = $true; $sync.OptWinSxS = $false
+            $sync.OptNetPrint = $true; $sync.OptDomainSync = $false; $sync.OptSfcDism = $false; $sync.OptRestartExplorer = $false
             $sync.OptDefaultWallpaper = $false; $sync.OptKeyboard = $false; $sync.OptRemoveOneDrive = $false
+            $sync.OptBrowserNoPass = $false; $sync.OptClassPower = $false; $sync.OptStaleProfiles = $false
             $sync.PostAction = 'none'; $sync.OptShutdown = $false
         }
     }
@@ -888,8 +1010,14 @@ function Set-SyncPreset([string]$mode) {
 if ($cliPreset)     { Set-SyncPreset $cliPreset }
 if ($cliWinSxS)     { $sync.OptWinSxS           = $true }
 if ($cliRepair)     { $sync.OptSfcDism          = $true }
-if ($cliWallpaper)  { $sync.OptDefaultWallpaper = $true }
-if ($cliNoOneDrive) { $sync.OptRemoveOneDrive   = $true }
+if ($cliWallpaper)   { $sync.OptDefaultWallpaper = $true }
+if ($cliNoOneDrive)  { $sync.OptRemoveOneDrive   = $true }
+if ($cliAppCaches)   { $sync.OptAppCaches        = $true }
+if ($cliCleanStale)  { $sync.OptStaleProfiles    = $true }
+if ($cliNoPass)      { $sync.OptBrowserNoPass    = $true }
+if ($cliClassPower)  { $sync.OptClassPower       = $true }
+if ($cliDomainSync)  { $sync.OptDomainSync       = $true }
+if ($cliNoInventory) { $sync.OptInventoryCsv     = $false }
 if ($cliLatvian) {
     $sync.OptKeyboard = $true
     $sync.KbdLayouts  = @('lv-std')
@@ -927,6 +1055,85 @@ function Invoke-SelfCleanup {
     [System.Diagnostics.Process]::Start($psi) | Out-Null
 }
 
+function Format-CsvField([object]$Value) {
+    $s = if ($null -eq $Value) { '' } else { "$Value" }
+    $s = $s -replace "`r`n|`r|`n", ' '
+    if ($s.Contains(',') -or $s.Contains('"')) {
+        return '"' + $s.Replace('"', '""') + '"'
+    }
+    return $s
+}
+
+function Write-InventoryCsvRow {
+    param([string]$TargetDir, [hashtable]$Rec)
+    if (-not $TargetDir -or -not $Rec -or (-not (Test-Path -LiteralPath $TargetDir))) { return $null }
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $header = 'Date,Time,Mode,PCName,OS,Build,CPU,RAM_GB,DiskModel,DiskHealth,FreeBefore_GB,FreeAfter_GB,Freed_GB,Policies,OneDrivePolicy,OneDriveTasks,OneDriveProfiles,BrowserNoPass,StaleProfiles180d,ProfilesTotal,Duration_Sec,Warnings,Errors'
+    $cols = @(
+        (Format-CsvField $Rec.Date),
+        (Format-CsvField $Rec.Time),
+        (Format-CsvField $Rec.Mode),
+        (Format-CsvField $Rec.PCName),
+        (Format-CsvField $Rec.OS),
+        (Format-CsvField $Rec.Build),
+        (Format-CsvField $Rec.CPU),
+        (Format-CsvField ([string]::Format($inv, '{0:0.0}', [double]$Rec.RAM_GB))),
+        (Format-CsvField $Rec.DiskModel),
+        (Format-CsvField $Rec.DiskHealth),
+        (Format-CsvField ([string]::Format($inv, '{0:0.0}', [double]$Rec.FreeBefore_GB))),
+        (Format-CsvField ([string]::Format($inv, '{0:0.0}', [double]$Rec.FreeAfter_GB))),
+        (Format-CsvField ([string]::Format($inv, '{0:0.00}', [double]$Rec.Freed_GB))),
+        (Format-CsvField $Rec.Policies),
+        (Format-CsvField $Rec.OneDrivePolicy),
+        (Format-CsvField $Rec.OneDriveTasks),
+        (Format-CsvField $Rec.OneDriveProfiles),
+        (Format-CsvField $Rec.BrowserNoPass),
+        (Format-CsvField $Rec.StaleProfiles180d),
+        (Format-CsvField $Rec.ProfilesTotal),
+        (Format-CsvField $Rec.Duration_Sec),
+        (Format-CsvField $Rec.Warnings),
+        (Format-CsvField $Rec.Errors)
+    )
+    $rowLine = ($cols -join ',') + "`r`n"
+
+    $logsDir = Join-Path $TargetDir 'Logs'
+    if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+    $csvPath = Join-Path $logsDir 'Inventory.csv'
+
+    # Эксклюзивная блокировка файла с повторами — безопасно при одновременной записи с нескольких ПК по сети
+    for ($attempt = 1; $attempt -le 12; $attempt++) {
+        $fs = $null
+        try {
+            $fs = [System.IO.FileStream]::new(
+                $csvPath,
+                [System.IO.FileMode]::OpenOrCreate,
+                [System.IO.FileAccess]::ReadWrite,
+                [System.IO.FileShare]::None
+            )
+            $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+            if ($fs.Length -eq 0) {
+                $bom = [byte[]](0xEF, 0xBB, 0xBF)
+                $fs.Write($bom, 0, $bom.Length)
+                $hBytes = $utf8NoBom.GetBytes($header + "`r`n")
+                $fs.Write($hBytes, 0, $hBytes.Length)
+            } else {
+                $null = $fs.Seek(0, [System.IO.SeekOrigin]::End)
+            }
+            $rBytes = $utf8NoBom.GetBytes($rowLine)
+            $fs.Write($rBytes, 0, $rBytes.Length)
+            $fs.Flush()
+            return $csvPath
+        } catch [System.IO.IOException] {
+            Start-Sleep -Milliseconds 250
+        } catch {
+            return $null
+        } finally {
+            if ($fs) { try { $fs.Close(); $fs.Dispose() } catch {} }
+        }
+    }
+    return $null
+}
+
 # Общий рабочий скрипт (выполняется как в фоновом Runspace GUI, так и синхронно в /silent режиме)
 $workerScript = {
     param($sync)
@@ -940,6 +1147,10 @@ $workerScript = {
         $ts   = (Get-Date).ToString('HH:mm:ss')
         $line = "[$ts] $msg"
         $isSummary = (-not $IsVerbose) -and ($msg -match '^===|^---|^\[\d/\d\]|\[VERIFIED\]|\[OK\]|\[WARN\]|\[ERROR\]|\[SKIP\]|\[Audit\]|\[Аудит\]|\[UPDATE\]|\[CANCEL\]|\[INFO\]|^Done!|^Готово!')
+        if (-not $IsVerbose) {
+            if ($line -match '\[ERROR\]') { $sync.RunErrCount++ }
+            elseif ($line -match '\[WARN\]') { $sync.RunWarnCount++ }
+        }
         $sync.LogQueue.Enqueue([pscustomobject]@{ Text = $line; Verbose = $IsVerbose; Summary = $isSummary })
         $sync.LogAll.Enqueue($line)
         $sync.RunLog.Enqueue($line)
@@ -1228,18 +1439,226 @@ $workerScript = {
         if (-not $svc) { return @{ Exists = $false; WasRunning = $false; Status = 'NotFound' } }
         $wasRunning = ($svc.Status -eq 'Running' -or $svc.Status -eq 'StartPending')
         if ($svc.Status -ne 'Stopped') {
-            try { Stop-Service -Name $SvcName -Force -ErrorAction SilentlyContinue } catch {}
+            # Неблокирующий запрос остановки через sc.exe — гарантированно соблюдает таймаут и не зависает на wuauserv
             sc.exe stop $SvcName >$null 2>&1
-            $waited = 0
-            while ($waited -lt $MaxSeconds) {
-                Start-Sleep -Milliseconds 400
-                $waited += 0.4
+            $waitSw = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($waitSw.Elapsed.TotalSeconds -lt $MaxSeconds) {
+                if ($sync.CancelRequested) { break }
+                Start-Sleep -Milliseconds 350
                 $svc.Refresh()
                 if ($svc.Status -eq 'Stopped') { break }
             }
         }
         $svc.Refresh()
         return @{ Exists = $true; WasRunning = $wasRunning; Status = "$($svc.Status)" }
+    }
+
+    function Get-OneDriveTasksCountFast {
+        $ts = $null
+        try {
+            $ts = New-Object -ComObject 'Schedule.Service'
+            $ts.Connect()
+            $count = 0
+            $stack = [System.Collections.Generic.Stack[object]]::new()
+            $stack.Push($ts.GetFolder('\'))
+            while ($stack.Count -gt 0) {
+                $fld = $stack.Pop()
+                try {
+                    foreach ($taskItem in $fld.GetTasks(1)) {
+                        if ($taskItem.Name -like '*OneDrive*') { $count++ }
+                    }
+                    foreach ($sf in $fld.GetFolders(0)) {
+                        $stack.Push($sf)
+                    }
+                } catch {}
+            }
+            return $count
+        } catch {
+            try { return @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue).Count } catch { return 0 }
+        } finally {
+            if ($ts) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($ts) } catch {} }
+        }
+    }
+
+    function Remove-OneDriveTasksFast {
+        $removed = 0
+        $ts = $null
+        try {
+            $ts = New-Object -ComObject 'Schedule.Service'
+            $ts.Connect()
+            $stack = [System.Collections.Generic.Stack[object]]::new()
+            $stack.Push($ts.GetFolder('\'))
+            while ($stack.Count -gt 0) {
+                if ($sync.CancelRequested) { break }
+                $fld = $stack.Pop()
+                try {
+                    $toDel = [System.Collections.Generic.List[string]]::new()
+                    foreach ($taskItem in $fld.GetTasks(1)) {
+                        if ($taskItem.Name -like '*OneDrive*') { $toDel.Add([string]$taskItem.Name) }
+                    }
+                    foreach ($tn in $toDel) {
+                        if ($sync.CancelRequested) { break }
+                        try { $fld.DeleteTask($tn, 0); $removed++ } catch {}
+                    }
+                    foreach ($sf in $fld.GetFolders(0)) {
+                        $stack.Push($sf)
+                    }
+                } catch {}
+            }
+            return $removed
+        } catch {
+            try {
+                $odTasks = @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue)
+                foreach ($ot in $odTasks) {
+                    if ($sync.CancelRequested) { break }
+                    try {
+                        Unregister-ScheduledTask -TaskName $ot.TaskName -TaskPath $ot.TaskPath -Confirm:$false -ErrorAction Stop
+                        $removed++
+                    } catch {}
+                }
+            } catch {}
+            return $removed
+        } finally {
+            if ($ts) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($ts) } catch {} }
+        }
+    }
+
+    function Get-HardwareSummaryFast {
+        $cpuName = "$(Get-RegValueRaw 'HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0' 'ProcessorNameString')"
+        $cpuName = ($cpuName -replace '\s+', ' ').Trim()
+        if (-not $cpuName) { $cpuName = 'Unknown' }
+
+        $ramGB = 0.0
+        try {
+            if ('AutoDebloaterNative' -as [type]) {
+                $ramGB = [AutoDebloaterNative]::GetTotalRamGB()
+            }
+        } catch {}
+        if ($ramGB -le 0) {
+            try {
+                Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
+                $ci = New-Object Microsoft.VisualBasic.Devices.ComputerInfo
+                $ramGB = [math]::Round(($ci.TotalPhysicalMemory / 1GB), 1)
+            } catch {}
+        }
+
+        $diskModel  = 'Unknown'
+        $diskHealth = 'Unknown'
+        try {
+            $sysDiskNum = $null
+            if (Get-Command Get-Partition -ErrorAction SilentlyContinue) {
+                $sp = Get-Partition -DriveLetter $sync.SysDriveLetter -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($sp) { $sysDiskNum = $sp.DiskNumber }
+            }
+            if (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue) {
+                $pDisks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
+                $pd = $null
+                if ($null -ne $sysDiskNum) {
+                    $pd = $pDisks | Where-Object { "$($_.DeviceId)" -eq "$sysDiskNum" } | Select-Object -First 1
+                }
+                if (-not $pd) { $pd = $pDisks | Select-Object -First 1 }
+                if ($pd) {
+                    $mt = if ($pd.MediaType -and $pd.MediaType -ne 'Unspecified') { " ($($pd.MediaType))" } else { '' }
+                    $sz = if ($pd.Size -gt 0) { " $([math]::Round($pd.Size / 1GB, 0))GB" } else { '' }
+                    $diskModel  = ("$($pd.FriendlyName)$sz$mt").Trim()
+                    $diskHealth = if ($pd.HealthStatus) { "$($pd.HealthStatus)" } else { 'Unknown' }
+                }
+            }
+        } catch {}
+
+        return @{ CPU = $cpuName; RAM_GB = $ramGB; DiskModel = $diskModel; DiskHealth = $diskHealth }
+    }
+
+    function Convert-RegFileTime([object]$HighVal, [object]$LowVal) {
+        if ($null -eq $HighVal -or $null -eq $LowVal) { return $null }
+        try {
+            $h = [int64][uint32]$HighVal
+            $l = [int64][uint32]$LowVal
+            $ft = ($h -shl 32) -bor $l
+            if ($ft -le 0) { return $null }
+            return [DateTime]::FromFileTime($ft)
+        } catch {
+            return $null
+        }
+    }
+
+    function Get-StaleProfileCandidates([int]$DaysThreshold = 180) {
+        $cutoff = (Get-Date).AddDays(-$DaysThreshold)
+        $curSid = ''
+        try { $curSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch {}
+
+        # Жёсткий белый список защищённых профилей + опциональный exclude_profiles.txt
+        $whitelist = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($w in @('administrator', 'admin', 'default', 'public', 'all users', 'default user', 'defaultuser0', 'localservice', 'networkservice', 'systemprofile')) {
+            [void]$whitelist.Add($w)
+        }
+        $exFile = Join-Path $sync.WorkDir 'exclude_profiles.txt'
+        if ([System.IO.File]::Exists($exFile)) {
+            try {
+                foreach ($lineEx in [System.IO.File]::ReadAllLines($exFile, [System.Text.Encoding]::UTF8)) {
+                    $trimmed = $lineEx.Trim()
+                    if ($trimmed -and (-not $trimmed.StartsWith('#'))) { [void]$whitelist.Add($trimmed) }
+                }
+            } catch {}
+        }
+
+        $res    = [System.Collections.Generic.List[object]]::new()
+        $plPath = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+        $plKey  = Open-DotNetRegKey -RegPath $plPath -Writable $false -Create $false
+        if (-not $plKey) { return ,$res.ToArray() }
+        try {
+            foreach ($sid in $plKey.GetSubKeyNames()) {
+                if ($sid -notmatch '^S-1-5-21-') { continue }
+                if ($curSid -and ($sid -ieq $curSid)) { continue }
+                # Если куст SID сейчас загружен в HKU — пользователь активен, пропускаем!
+                if (Test-RegKeyExists "HKU\$sid") { continue }
+
+                $sk = $plKey.OpenSubKey($sid, $false)
+                if (-not $sk) { continue }
+                try {
+                    $pImg = $sk.GetValue('ProfileImagePath')
+                    if (-not $pImg) { continue }
+                    $expPath = [Environment]::ExpandEnvironmentVariables("$pImg").TrimEnd('\')
+                    if (-not [System.IO.Directory]::Exists($expPath)) { continue }
+
+                    $leafName = Split-Path -Leaf $expPath
+                    if ($whitelist.Contains($leafName)) { continue }
+
+                    # Используем реальную дату входа Windows ProfileList (иммунную к нашим reg load!), с фоллбэком на NTUSER.DAT
+                    $loadDt   = Convert-RegFileTime ($sk.GetValue('LocalProfileLoadTimeHigh'))   ($sk.GetValue('LocalProfileLoadTimeLow'))
+                    $unloadDt = Convert-RegFileTime ($sk.GetValue('LocalProfileUnloadTimeHigh')) ($sk.GetValue('LocalProfileUnloadTimeLow'))
+                    $lastUse  = $null
+                    if ($loadDt -and $unloadDt) {
+                        $lastUse = if ($unloadDt -gt $loadDt) { $unloadDt } else { $loadDt }
+                    } elseif ($loadDt) {
+                        $lastUse = $loadDt
+                    } elseif ($unloadDt) {
+                        $lastUse = $unloadDt
+                    } else {
+                        $ntu = Join-Path $expPath 'NTUSER.DAT'
+                        if ([System.IO.File]::Exists($ntu)) {
+                            $lastUse = [System.IO.File]::GetLastWriteTime($ntu)
+                        }
+                    }
+
+                    if ($lastUse -and ($lastUse -lt $cutoff)) {
+                        $res.Add([pscustomobject]@{
+                            SID      = $sid
+                            Name     = $leafName
+                            FullName = $expPath
+                            LastUsed = $lastUse
+                        })
+                    }
+                } finally {
+                    $sk.Close()
+                    $sk.Dispose()
+                }
+            }
+        } finally {
+            $plKey.Close()
+            $plKey.Dispose()
+        }
+        return ,$res.ToArray()
     }
 
     function Get-TargetUserProfiles {
@@ -1412,6 +1831,14 @@ $workerScript = {
     } else {
         $hklmPolicies += @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'; Name = 'EnableFeeds'; Val = '0'; Type = 'REG_DWORD'; Label = 'Windows Feeds\EnableFeeds (Win10 Feeds)' }
     }
+
+    # Политики запрета сохранения паролей и карт в Chrome / Edge (для школьных и общих ПК)
+    $browserNoPassPolicies = @(
+        @{ Path = 'HKLM\SOFTWARE\Policies\Google\Chrome'; Name = 'PasswordManagerEnabled';    Val = '0'; Type = 'REG_DWORD' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Google\Chrome'; Name = 'AutofillCreditCardEnabled'; Val = '0'; Type = 'REG_DWORD' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge'; Name = 'PasswordManagerEnabled';    Val = '0'; Type = 'REG_DWORD' },
+        @{ Path = 'HKLM\SOFTWARE\Policies\Microsoft\Edge'; Name = 'AutofillCreditCardEnabled'; Val = '0'; Type = 'REG_DWORD' }
+    )
 
     $bloatPatterns = @(
         'Clipchamp.Clipchamp',
@@ -1766,27 +2193,44 @@ $workerScript = {
             if (-not $defKbdCode) { $defKbdCode = '—' }
             Write-Log ([string]::Format((Get-Tr 'LogAuditWallKbd'), $awOk, $defKbdCode))
 
-            # 3c. Проверка статуса OneDrive (политика HKLM, задачи Планировщика, бинарники в профилях)
+            # 3c. Железо, статус OneDrive, запрет паролей и учёт неактивных профилей (>180 дн.)
+            $hwInfo = Get-HardwareSummaryFast
+            Write-Log ([string]::Format((Get-Tr 'LogAuditHw'), $hwInfo.CPU, $hwInfo.RAM_GB, $hwInfo.DiskModel, $hwInfo.DiskHealth))
+
             $profData = Get-TargetUserProfiles
             $profiles = $profData.Profiles
             $odPolOk  = 0
             if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' '1') { $odPolOk++ }
             if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSync' '1')     { $odPolOk++ }
-            $odTaskCnt = 0
-            try { $odTaskCnt = @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue).Count } catch {}
+            $odTaskCnt = Get-OneDriveTasksCountFast
             $odProfInst = 0
             foreach ($prCheck in $profiles) {
                 if ([System.IO.File]::Exists((Join-Path $prCheck.FullName 'AppData\Local\Microsoft\OneDrive\OneDrive.exe'))) { $odProfInst++ }
             }
             Write-Log ([string]::Format((Get-Tr 'LogAuditOneDrive'), $odPolOk, $odTaskCnt, $odProfInst))
 
+            $npOk = 0
+            foreach ($np in $browserNoPassPolicies) { if (Test-RegVal $np.Path $np.Name $np.Val) { $npOk++ } }
+            Write-Log ([string]::Format((Get-Tr 'LogAuditNoPass'), $npOk))
+
+            $staleList  = @(Get-StaleProfileCandidates 180)
+            $staleBytes = [long]0
+            foreach ($stP in $staleList) {
+                if (Test-Cancelled) { return }
+                $staleBytes += Get-DirSizeBytesFast $stP.FullName
+            }
+            $staleGB = [math]::Round(($staleBytes / 1GB), 2)
+            Write-Log ([string]::Format((Get-Tr 'LogAuditStale'), $staleList.Count, $staleGB))
+            if ($staleList.Count -gt 0) {
+                $stNames = ($staleList | ForEach-Object { "$($_.Name) ($($_.LastUsed.ToString('yyyy-MM-dd')))" }) -join ', '
+                Write-Log "  -> $stNames"
+            }
+
             # 4. Проверка профилей (без записи!)
             $sync.ProfilesTotal = $profiles.Count
             $sync.ProfilesDone  = 0
             Write-Log ([string]::Format((Get-Tr 'LogAuditProfHead'), $profiles.Count))
 
-            $odProfBinsCleaned = 0
-            $odProfRunCleaned  = 0
             $idx = 0
             foreach ($profile in $profiles) {
                 if (Test-Cancelled) { return }
@@ -1837,6 +2281,35 @@ $workerScript = {
             Write-Log ([string]::Format((Get-Tr 'LogAuditDisk'), $wuMB, $spoolCnt))
             Write-Log (Get-Tr 'LogAuditEnd')
 
+            $sw.Stop()
+            $sync.ElapsedSec = [int]$sw.Elapsed.TotalSeconds
+            $nowDt = Get-Date
+            $sync.InvRecord = @{
+                Date              = $nowDt.ToString('yyyy-MM-dd')
+                Time              = $nowDt.ToString('HH:mm:ss')
+                Mode              = 'Audit'
+                PCName            = $sync.PCName
+                OS                = $sync.OSShortName
+                Build             = $sync.OSBuild
+                CPU               = $hwInfo.CPU
+                RAM_GB            = $hwInfo.RAM_GB
+                DiskModel         = $hwInfo.DiskModel
+                DiskHealth        = $hwInfo.DiskHealth
+                FreeBefore_GB     = $sync.FreeGBStart
+                FreeAfter_GB      = $sync.FreeGBStart
+                Freed_GB          = 0.0
+                Policies          = "$polOk/$($hklmPolicies.Count)"
+                OneDrivePolicy    = "$odPolOk/2"
+                OneDriveTasks     = $odTaskCnt
+                OneDriveProfiles  = $odProfInst
+                BrowserNoPass     = "$npOk/4"
+                StaleProfiles180d = $staleList.Count
+                ProfilesTotal     = $profiles.Count
+                Duration_Sec      = $sync.ElapsedSec
+                Warnings          = $sync.RunWarnCount
+                Errors            = $sync.RunErrCount
+            }
+
             $sync.Progress      = 100
             $sync.StatusKey     = 'StAuditDone'
             $sync.StatusArgs    = @()
@@ -1848,7 +2321,7 @@ $workerScript = {
         $freeBefore = (Get-PSDrive -Name $sync.SysDriveLetter -ErrorAction SilentlyContinue).Free
 
         # --- ЭТАП 1: Точка восстановления + WinUtil + Политики HKLM + Provisioned UWP + Гибернация ---
-        if ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or $sync.OptRemoveOneDrive -or $sync.OptHiber) {
+        if ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or $sync.OptRemoveOneDrive -or $sync.OptBrowserNoPass -or $sync.OptClassPower -or $sync.OptHiber) {
             $sync.Step1    = 'run'
             $sync.Progress = 3
 
@@ -1886,8 +2359,22 @@ $workerScript = {
                 }
 
                 if ($winUtilToRun) {
+                    $effectiveCfg = $sync.CfgPath
+                    if ($sync.HasConfig -and $sync.OptRemoveOneDrive) {
+                        try {
+                            $cfgRaw = Get-Content -LiteralPath $sync.CfgPath -Raw -Encoding UTF8 -ErrorAction Stop
+                            $cfgArr = @($cfgRaw | ConvertFrom-Json)
+                            if ($cfgArr -contains 'WPFTweaksRemoveOneDrive') {
+                                $filteredArr = @($cfgArr | Where-Object { $_ -ne 'WPFTweaksRemoveOneDrive' })
+                                $effPath     = Join-Path $sync.WorkDir 'config_effective.json'
+                                [System.IO.File]::WriteAllText($effPath, ($filteredArr | ConvertTo-Json -Depth 3), [System.Text.UTF8Encoding]::new($false))
+                                $effectiveCfg = $effPath
+                                Write-Log (Get-Tr 'LogWinCfgFilter')
+                            }
+                        } catch {}
+                    }
                     $escWu  = $winUtilToRun.Replace("'", "''")
-                    $escCfg = $sync.CfgPath.Replace("'", "''")
+                    $escCfg = $effectiveCfg.Replace("'", "''")
                     if ($sync.HasConfig) {
                         Write-Log (Get-Tr 'LogWinAuto')
                         $cmdArg = "-NoProfile -ExecutionPolicy Bypass -Command `"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & '$escWu' -Config '$escCfg' -Run *>&1`""
@@ -1954,18 +2441,9 @@ $workerScript = {
                 Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth -Force -ErrorAction SilentlyContinue
                 Start-Sleep -Milliseconds 400
 
-                # 2. Удаление всех задач OneDrive в Планировщике (Startup, Standalone Update, Reporting)
-                $odTasksRemoved = 0
-                try {
-                    $odTasks = @(Get-ScheduledTask -TaskName '*OneDrive*' -ErrorAction SilentlyContinue)
-                    foreach ($ot in $odTasks) {
-                        if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
-                        try {
-                            Unregister-ScheduledTask -TaskName $ot.TaskName -TaskPath $ot.TaskPath -Confirm:$false -ErrorAction Stop
-                            $odTasksRemoved++
-                        } catch {}
-                    }
-                } catch {}
+                # 2. Молниеносное удаление всех задач OneDrive через нативный COM Schedule.Service
+                $odTasksRemoved = Remove-OneDriveTasksFast
+                if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
                 Write-Log ([string]::Format((Get-Tr 'LogODTasks'), $odTasksRemoved))
 
                 # 3. Штатный деинсталлятор OneDriveSetup.exe по всем реальным путям (SysWOW64 / System32 / Program Files)
@@ -2039,6 +2517,33 @@ $workerScript = {
             }
 
             if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+            if ($sync.OptBrowserNoPass) {
+                $sync.StatusKey  = 'StBrowserNoPass'
+                $sync.StatusArgs = @()
+                $npVer = 0
+                foreach ($np in $browserNoPassPolicies) {
+                    $null = Set-RegVal $np.Path $np.Name $np.Val $np.Type
+                    if (Test-RegVal $np.Path $np.Name $np.Val) { $npVer++ }
+                }
+                if ($npVer -eq $browserNoPassPolicies.Count) {
+                    Write-Log ([string]::Format((Get-Tr 'LogNoPassOk'), $npVer))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogNoPassWarn'), $npVer))
+                }
+            }
+
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
+            if ($sync.OptClassPower) {
+                $sync.StatusKey  = 'StClassPower'
+                $sync.StatusArgs = @()
+                powercfg /change standby-timeout-ac 0 >$null 2>&1
+                powercfg /change monitor-timeout-ac 60 >$null 2>&1
+                powercfg /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 >$null 2>&1
+                powercfg /setactive SCHEME_CURRENT >$null 2>&1
+                Write-Log (Get-Tr 'LogClassPowerOk')
+            }
+
+            if (Test-Cancelled) { $sync.Step1 = 'cancel'; return }
             if ($sync.OptHiber) {
                 $sync.StatusKey  = 'StHiber'
                 $sync.StatusArgs = @()
@@ -2057,7 +2562,7 @@ $workerScript = {
         if (Test-Cancelled) { return }
 
         # --- ЭТАП 2: Профили (адаптивный деблоат Win 10/11, визуал, Temp, браузеры, проверка записи) ---
-        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptRemoveOneDrive -or $sync.OptBrowsers -or $sync.OptHistory) {
+        if ($sync.OptProfiles -or $sync.OptVisuals -or $sync.OptStaleProfiles -or $sync.OptDefaultWallpaper -or $sync.OptKeyboard -or $sync.OptRemoveOneDrive -or $sync.OptBrowsers -or $sync.OptAppCaches -or $sync.OptHistory) {
             $sync.Step2      = 'run'
             $sync.StatusKey  = 'StStep2Scan'
             $sync.StatusArgs = @()
@@ -2066,10 +2571,37 @@ $workerScript = {
                 Write-Log (Get-Tr 'LogCloseBr')
                 Stop-Process -Name chrome, msedge, brave, opera, vivaldi, browser, firefox -Force -ErrorAction SilentlyContinue
             }
-            if ($sync.OptProfiles -or $sync.OptRemoveOneDrive) {
+            if ($sync.OptProfiles -or $sync.OptRemoveOneDrive -or $sync.OptAppCaches) {
                 Write-Log (Get-Tr 'LogStopApps')
                 Stop-Process -Name OneDrive, OneDriveStandaloneUpdater, FileCoAuth, Teams, ms-teams, msedge -Force -ErrorAction SilentlyContinue
                 Start-Sleep -Milliseconds 500
+            }
+
+            # 2.0 Безопасное удаление давно неиспользуемых профилей (>180 дней) до обхода профилей
+            if ($sync.OptStaleProfiles) {
+                if (Test-Cancelled) { $sync.Step2 = 'cancel'; return }
+                $sync.StatusKey  = 'StStaleClean'
+                $sync.StatusArgs = @()
+                Write-Log (Get-Tr 'LogStaleStart')
+                $staleCands    = @(Get-StaleProfileCandidates 180)
+                $staleDeleted  = 0
+                $staleFreedB   = [long]0
+                foreach ($sc in $staleCands) {
+                    if (Test-Cancelled) { $sync.Step2 = 'cancel'; return }
+                    try {
+                        $szB = Get-DirSizeBytesFast $sc.FullName
+                        $wmiP = Get-WmiObject -Class Win32_UserProfile -Filter "SID='$($sc.SID)'" -ErrorAction Stop | Select-Object -First 1
+                        if ($wmiP -and (-not $wmiP.Special) -and (-not $wmiP.Loaded)) {
+                            $wmiP.Delete()
+                            $staleDeleted++
+                            $staleFreedB += $szB
+                            Write-Log ([string]::Format((Get-Tr 'LogStaleDel'), $sc.Name, $sc.LastUsed.ToString('yyyy-MM-dd'), [math]::Round(($szB / 1MB), 1)))
+                        }
+                    } catch {
+                        Write-Log ([string]::Format((Get-Tr 'LogStaleSkip'), $sc.Name, $_.Exception.Message))
+                    }
+                }
+                Write-Log ([string]::Format((Get-Tr 'LogStaleDone'), $staleDeleted, [math]::Round(($staleFreedB / 1GB), 2)))
             }
 
             $currentUserSid = ''
@@ -2123,6 +2655,9 @@ $workerScript = {
             $sync.ProfilesDone  = 0
             Write-Log ([string]::Format((Get-Tr 'LogProfCount'), $profiles.Count))
 
+            $odProfBinsCleaned   = 0
+            $odProfRunCleaned    = 0
+            $appCacheDirsCleaned = 0
             $idx = 0
             foreach ($profile in $profiles) {
                 if (Test-Cancelled) { $sync.Step2 = 'cancel'; return }
@@ -2223,6 +2758,28 @@ $workerScript = {
                     }
                 }
 
+                # 2a-AppCaches. Безопасная очистка кэшей Microsoft Teams (Classic/New) и Office (учётки сохраняются!)
+                if ($sync.OptAppCaches) {
+                    $appCacheTargets = @(
+                        (Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Teams\Cache'),
+                        (Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Teams\Code Cache'),
+                        (Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Teams\GPUCache'),
+                        (Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Teams\blob_storage'),
+                        (Join-Path $profile.FullName 'AppData\Roaming\Microsoft\Teams\tmp'),
+                        (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache'),
+                        (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Code Cache'),
+                        (Join-Path $profile.FullName 'AppData\Local\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\GPUCache'),
+                        (Join-Path $profile.FullName 'AppData\Local\Microsoft\Office\16.0\OfficeFileCache'),
+                        (Join-Path $profile.FullName 'AppData\Local\Microsoft\Office\16.0\Wef')
+                    )
+                    foreach ($acDir in $appCacheTargets) {
+                        if ([System.IO.Directory]::Exists($acDir)) {
+                            Clear-DirContentsFast $acDir
+                            $appCacheDirsCleaned++
+                        }
+                    }
+                }
+
                 # 2b-OD. Очистка бинарников клиента OneDrive в профиле (AppData\Local\Microsoft\OneDrive; личные файлы НЕ трогаются!)
                 if ($sync.OptRemoveOneDrive) {
                     $odLocalBin = Join-Path $profile.FullName 'AppData\Local\Microsoft\OneDrive'
@@ -2276,7 +2833,10 @@ $workerScript = {
                                 $runKey = "$($hive.Root)\Software\Microsoft\Windows\CurrentVersion\Run"
                                 foreach ($valName in (Get-RegValueNames $runKey)) {
                                     if ($valName -match 'OneDrive|Teams|MicrosoftEdgeAutoLaunch') {
-                                        if (Remove-RegVal $runKey $valName) { $runCleaned++ }
+                                        if (Remove-RegVal $runKey $valName) {
+                                            $runCleaned++
+                                            if ($valName -match 'OneDrive') { $odProfRunCleaned++ }
+                                        }
                                     }
                                 }
                             }
@@ -2360,6 +2920,9 @@ $workerScript = {
                 $sync.ProfilesDone = $idx
                 $sync.Progress = 25 + [int](45 * ($idx / [math]::Max(1, $profiles.Count)))
             }
+            if ($sync.OptAppCaches) {
+                Write-Log ([string]::Format((Get-Tr 'LogAppCacheDone'), $appCacheDirsCleaned))
+            }
             if ($sync.OptRemoveOneDrive) {
                 Write-Log ([string]::Format((Get-Tr 'LogODProfSummary'), $odProfBinsCleaned, $odProfRunCleaned))
             }
@@ -2374,7 +2937,7 @@ $workerScript = {
 
         # --- ЭТАП 3: Системная очистка диска + WinSxS + Сеть/Печать + Целостность + Проводник ---
         $needExpRestart = ($sync.OptRestartExplorer -and ($sync.PostAction -eq 'none'))
-        if ($sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or $sync.OptSfcDism -or $needExpRestart) {
+        if ($sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or $sync.OptDomainSync -or $sync.OptSfcDism -or $needExpRestart) {
             $sync.Step3 = 'run'
 
             if ($sync.OptSysClean) {
@@ -2417,6 +2980,30 @@ $workerScript = {
                 if (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) {
                     Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue | Out-Null
                 }
+
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                Write-Log (Get-Tr 'LogDumpsClean')
+                foreach ($sysCleanDir in @(
+                    (Join-Path $sync.SysRoot 'Temp'),
+                    (Join-Path $sync.SysRoot 'Minidump'),
+                    (Join-Path $env:ProgramData 'Microsoft\Windows\WER\ReportArchive'),
+                    (Join-Path $env:ProgramData 'Microsoft\Windows\WER\ReportQueue'),
+                    (Join-Path $env:ProgramData 'Microsoft\Windows\WER\Temp')
+                )) {
+                    if ([System.IO.Directory]::Exists($sysCleanDir)) {
+                        Clear-DirContentsFast $sysCleanDir
+                    }
+                }
+                $memDmp = Join-Path $sync.SysRoot 'MEMORY.DMP'
+                if ([System.IO.File]::Exists($memDmp)) {
+                    try { [System.IO.File]::Delete($memDmp) } catch {}
+                }
+                foreach ($prDump in (Get-TargetUserProfiles).Profiles) {
+                    $pDumps = Join-Path $prDump.FullName 'AppData\Local\CrashDumps'
+                    if ([System.IO.Directory]::Exists($pDumps)) {
+                        Clear-DirContentsFast $pDumps
+                    }
+                }
             }
 
             if ($sync.OptNetPrint) {
@@ -2442,7 +3029,33 @@ $workerScript = {
                     }
                 }
                 Write-Log ([string]::Format((Get-Tr 'LogNetPrintDone'), $removedJobs))
-                $sync.Progress = 84
+                $sync.Progress = 83
+            }
+
+            if ($sync.OptDomainSync) {
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                $sync.StatusKey  = 'StDomainSync'
+                $sync.StatusArgs = @()
+                Write-Log (Get-Tr 'LogDomainSync')
+                try {
+                    $tsvc = Get-Service -Name 'w32time' -ErrorAction SilentlyContinue
+                    if ($tsvc -and $tsvc.Status -ne 'Running') {
+                        Start-Service -Name 'w32time' -ErrorAction SilentlyContinue
+                        Start-Sleep -Milliseconds 600
+                    }
+                } catch {}
+                $w32Exe  = Join-Path $sync.SysRoot 'System32\w32tm.exe'
+                $gpExe   = Join-Path $sync.SysRoot 'System32\gpupdate.exe'
+                $w32Code = Invoke-SilentProcWait -ExePath $w32Exe -Arguments '/resync /force' -TimeoutSec 15
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                $gpCode  = Invoke-SilentProcWait -ExePath $gpExe -Arguments '/force' -TimeoutSec 45
+                if (Test-Cancelled) { $sync.Step3 = 'cancel'; return }
+                if ($w32Code -eq 0 -and $gpCode -eq 0) {
+                    Write-Log ([string]::Format((Get-Tr 'LogDomainSyncOk'), $w32Code, $gpCode))
+                } else {
+                    Write-Log ([string]::Format((Get-Tr 'LogDomainSyncWrn'), $w32Code, $gpCode))
+                }
+                $sync.Progress = 85
             }
 
             # Сначала восстановление целостности (RestoreHealth + SFC), и только потом очистка WinSxS
@@ -2512,6 +3125,52 @@ $workerScript = {
 
         $sync.Progress = 100
         Write-Log ([string]::Format((Get-Tr 'LogDoneTimed'), $sync.SysDrive, $freedFormatted, $durStr))
+
+        # Сбор итоговой карточки ПК для Inventory.csv (быстро, <150 мс)
+        try {
+            $hwEnd    = Get-HardwareSummaryFast
+            $polEnd   = 0
+            foreach ($p in $hklmPolicies) { if (Test-RegVal $p.Path $p.Name $p.Val) { $polEnd++ } }
+            $odPolEnd = 0
+            if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSyncNGSC' '1') { $odPolEnd++ }
+            if (Test-RegVal 'HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive' 'DisableFileSync' '1')     { $odPolEnd++ }
+            $odTaskEnd = Get-OneDriveTasksCountFast
+            $profEnd   = (Get-TargetUserProfiles).Profiles
+            $odProfEnd = 0
+            foreach ($prE in $profEnd) {
+                if ([System.IO.File]::Exists((Join-Path $prE.FullName 'AppData\Local\Microsoft\OneDrive\OneDrive.exe'))) { $odProfEnd++ }
+            }
+            $npEnd = 0
+            foreach ($np in $browserNoPassPolicies) { if (Test-RegVal $np.Path $np.Name $np.Val) { $npEnd++ } }
+            $staleEnd   = @(Get-StaleProfileCandidates 180).Count
+            $freeAfterG = if ($freeAfter -gt 0) { [math]::Round(($freeAfter / 1GB), 1) } else { $sync.FreeGBStart }
+            $nowDt      = Get-Date
+            $sync.InvRecord = @{
+                Date              = $nowDt.ToString('yyyy-MM-dd')
+                Time              = $nowDt.ToString('HH:mm:ss')
+                Mode              = 'Run'
+                PCName            = $sync.PCName
+                OS                = $sync.OSShortName
+                Build             = $sync.OSBuild
+                CPU               = $hwEnd.CPU
+                RAM_GB            = $hwEnd.RAM_GB
+                DiskModel         = $hwEnd.DiskModel
+                DiskHealth        = $hwEnd.DiskHealth
+                FreeBefore_GB     = $sync.FreeGBStart
+                FreeAfter_GB      = $freeAfterG
+                Freed_GB          = [math]::Round(($freedMB / 1024.0), 2)
+                Policies          = "$polEnd/$($hklmPolicies.Count)"
+                OneDrivePolicy    = "$odPolEnd/2"
+                OneDriveTasks     = $odTaskEnd
+                OneDriveProfiles  = $odProfEnd
+                BrowserNoPass     = "$npEnd/4"
+                StaleProfiles180d = $staleEnd
+                ProfilesTotal     = $profEnd.Count
+                Duration_Sec      = $sync.ElapsedSec
+                Warnings          = $sync.RunWarnCount
+                Errors            = $sync.RunErrCount
+            }
+        } catch {}
     }
     catch {
         if (-not $sync.CancelRequested) {
@@ -2598,7 +3257,7 @@ $updateCheckScript = {
 }
 
 $updateDownloadScript = {
-    param($Owner, $Repo, $Tag, $ExpectedVerStr, $CurrentVer, $TargetBatPath)
+    param($Owner, $Repo, $Tag, $ExpectedVerStr, $CurrentVer, $TargetBatPath, [bool]$UpdateConfig = $false)
 
     function ConvertTo-SafeVer([string]$v) {
         if (-not $v) { return $null }
@@ -2623,7 +3282,8 @@ $updateDownloadScript = {
         $wc = New-Object System.Net.WebClient
         $wc.Headers.Add('User-Agent', "AutoDebloaterUI/$CurrentVer")
 
-        $rawText = $null
+        $rawText    = $null
+        $rawCfgText = $null
         try {
             # 1. Прямое скачивание AutoDebloaterUI.bat из тега релиза
             try {
@@ -2644,8 +3304,21 @@ $updateDownloadScript = {
                 }
             } catch {}
 
-            # 2. Резервный вариант: извлечение AutoDebloaterUI.bat из ZIP-архива релиза
-            if (-not $rawText) {
+            # 1b. Опциональное скачивание config.json (если пользователь отметил галочку)
+            if ($UpdateConfig) {
+                try {
+                    $cfgUrl   = "https://raw.githubusercontent.com/$Owner/$Repo/$Tag/config.json"
+                    $cfgBytes = $wc.DownloadData($cfgUrl)
+                    if ($cfgBytes -and $cfgBytes.Length -gt 20) {
+                        $cTxt = [System.Text.Encoding]::UTF8.GetString($cfgBytes).TrimStart([char]0xFEFF)
+                        $parsedCfg = $cTxt | ConvertFrom-Json -ErrorAction Stop
+                        if ($parsedCfg) { $rawCfgText = $cTxt }
+                    }
+                } catch {}
+            }
+
+            # 2. Резервный вариант: извлечение из ZIP-архива релиза
+            if ((-not $rawText) -or ($UpdateConfig -and (-not $rawCfgText))) {
                 try {
                     Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
                     $zipUrl   = "https://github.com/$Owner/$Repo/releases/download/$Tag/AutoDebloaterUI-$Tag.zip"
@@ -2654,13 +3327,25 @@ $updateDownloadScript = {
                         $ms  = [System.IO.MemoryStream]::new($zipBytes)
                         $arc = [System.IO.Compression.ZipArchive]::new($ms, [System.IO.Compression.ZipArchiveMode]::Read)
                         try {
-                            $entry = $arc.Entries | Where-Object { $_.Name -ieq 'AutoDebloaterUI.bat' } | Select-Object -First 1
-                            if ($entry) {
-                                $sr  = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::UTF8)
-                                $txt = $sr.ReadToEnd().TrimStart([char]0xFEFF)
-                                $sr.Close()
-                                if ($txt.StartsWith('@echo off') -and $txt.Contains('###PS_START###') -and $txt.Length -gt 20000) {
-                                    $rawText = $txt
+                            if (-not $rawText) {
+                                $entry = $arc.Entries | Where-Object { $_.Name -ieq 'AutoDebloaterUI.bat' } | Select-Object -First 1
+                                if ($entry) {
+                                    $sr  = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::UTF8)
+                                    $txt = $sr.ReadToEnd().TrimStart([char]0xFEFF)
+                                    $sr.Close()
+                                    if ($txt.StartsWith('@echo off') -and $txt.Contains('###PS_START###') -and $txt.Length -gt 20000) {
+                                        $rawText = $txt
+                                    }
+                                }
+                            }
+                            if ($UpdateConfig -and (-not $rawCfgText)) {
+                                $cEntry = $arc.Entries | Where-Object { $_.Name -ieq 'config.json' } | Select-Object -First 1
+                                if ($cEntry) {
+                                    $csr  = [System.IO.StreamReader]::new($cEntry.Open(), [System.Text.Encoding]::UTF8)
+                                    $cTxt = $csr.ReadToEnd().TrimStart([char]0xFEFF)
+                                    $csr.Close()
+                                    $parsedCfg = $cTxt | ConvertFrom-Json -ErrorAction Stop
+                                    if ($parsedCfg) { $rawCfgText = $cTxt }
                                 }
                             }
                         } finally {
@@ -2686,7 +3371,16 @@ $updateDownloadScript = {
             throw 'Updated file verification failed.'
         }
 
-        return @{ Success = $true; Path = $TargetBatPath; Error = '' }
+        $cfgUpdated = $false
+        if ($UpdateConfig -and $rawCfgText) {
+            try {
+                $targetCfgPath = Join-Path $parentDir 'config.json'
+                [System.IO.File]::WriteAllText($targetCfgPath, $rawCfgText, [System.Text.UTF8Encoding]::new($false))
+                $cfgUpdated = $true
+            } catch {}
+        }
+
+        return @{ Success = $true; Path = $TargetBatPath; ConfigUpdated = $cfgUpdated; Error = '' }
     } catch {
         return @{ Success = $false; Path = $TargetBatPath; Error = $_.Exception.Message }
     }
@@ -2759,6 +3453,20 @@ if ($cliSilent) {
         } catch {}
     }
 
+    if ($sync.OptInventoryCsv -and $sync.InvRecord) {
+        $invWritten = $null
+        if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
+            $invWritten = Write-InventoryCsvRow -TargetDir $srcPath -Rec $sync.InvRecord
+        }
+        if (-not $invWritten) {
+            try {
+                $fbBase = "$sysDrive\AutoDebloaterUI_Logs"
+                if (-not (Test-Path -LiteralPath $fbBase)) { New-Item -ItemType Directory -Path $fbBase -Force | Out-Null }
+                $null = Write-InventoryCsvRow -TargetDir $fbBase -Rec $sync.InvRecord
+            } catch {}
+        }
+    }
+
     if ((-not $cliAudit) -and (-not $cliNoShutdown)) {
         if ($sync.PostAction -eq 'shutdown') {
             shutdown /s /t 20 /c "AutoDebloaterUI silent run finished. Shutting down in 20 seconds..."
@@ -2777,7 +3485,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoDebloaterUI"
-        Width="900" Height="790" MinWidth="780" MinHeight="660"
+        Width="920" Height="810" MinWidth="780" MinHeight="660"
         WindowStartupLocation="CenterScreen"
         Background="#111318" Foreground="#E5E7EB"
         FontFamily="Segoe UI" ResizeMode="CanResizeWithGrip">
@@ -2793,7 +3501,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             <Setter Property="ContentTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="440" LineHeight="18"/>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="500" LineHeight="18"/>
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
@@ -2937,7 +3645,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
             <Setter Property="Padding" Value="4,2"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
-            <Setter Property="ToolTipService.ShowDuration" Value="25000"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="40000"/>
             <Setter Property="ToolTipService.BetweenShowDelay" Value="100"/>
             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
             <Setter Property="Template">
@@ -3183,16 +3891,19 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                         <Button x:Name="BtnSavePreset"  Style="{StaticResource PresetButton}" Content="Save Selection" BorderBrush="#2563EB"/>
                     </StackPanel>
                 </Grid>
-                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel>
                         <CheckBox x:Name="ChkRestore"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkWinUtil"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkPolicies"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkProvisioned" Style="{StaticResource ModernCheckBox}"/>
-                        <CheckBox x:Name="ChkNoOneDrive"  Style="{StaticResource ModernCheckBox}"/>
-                        <CheckBox x:Name="ChkHiber"       Style="{StaticResource ModernCheckBox}"/>
-                        <CheckBox x:Name="ChkProfiles"    Style="{StaticResource ModernCheckBox}"/>
-                        <CheckBox x:Name="ChkVisuals"     Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkNoOneDrive"    Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkBrowserNoPass" Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkClassPower"    Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkHiber"         Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkProfiles"      Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkVisuals"       Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkStaleProfiles" Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkDefaultWall" Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkKeyboard"    Style="{StaticResource ModernCheckBox}"/>
                         <!-- Выпадающие меню выбора языков клавиатуры и раскладки по умолчанию -->
@@ -3251,10 +3962,12 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                             </Grid>
                         </Border>
                         <CheckBox x:Name="ChkBrowsers"    Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkAppCaches"   Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkHistory"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkSysClean"    Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkWinSxS"      Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkNetPrint"    Style="{StaticResource ModernCheckBox}"/>
+                        <CheckBox x:Name="ChkDomainSync"  Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkSfcDism"     Style="{StaticResource ModernCheckBox}"/>
                         <CheckBox x:Name="ChkRestartExp"  Style="{StaticResource ModernCheckBox}"/>
                     </StackPanel>
@@ -3278,7 +3991,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <CheckBox x:Name="ChkAutoSaveLog" Grid.Column="2" Style="{StaticResource CompactCheckBox}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="ChkInventoryCsv" Style="{StaticResource CompactCheckBox}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <CheckBox x:Name="ChkAutoSaveLog"  Style="{StaticResource CompactCheckBox}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </StackPanel>
@@ -3390,7 +4106,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
                 <Button x:Name="BtnUpdateBadge" Style="{StaticResource PresetButton}" Content="Update"
                         Background="#122B1E" BorderBrush="#22C55E" Foreground="#86EFAC"
                         Padding="8,1.5" FontSize="10.5" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.3.1" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
+                <Button x:Name="BtnVersion" Style="{StaticResource LangButton}" Content="v1.4" Padding="5,1" FontSize="11" Foreground="#6B7280" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>
@@ -3436,9 +4152,12 @@ $chkWinUtil       = $window.FindName('ChkWinUtil')
 $chkPolicies      = $window.FindName('ChkPolicies')
 $chkProvisioned   = $window.FindName('ChkProvisioned')
 $chkNoOneDrive    = $window.FindName('ChkNoOneDrive')
+$chkBrowserNoPass = $window.FindName('ChkBrowserNoPass')
+$chkClassPower    = $window.FindName('ChkClassPower')
 $chkHiber         = $window.FindName('ChkHiber')
 $chkProfiles      = $window.FindName('ChkProfiles')
 $chkVisuals       = $window.FindName('ChkVisuals')
+$chkStaleProfiles = $window.FindName('ChkStaleProfiles')
 $chkDefaultWall   = $window.FindName('ChkDefaultWall')
 $chkKeyboard      = $window.FindName('ChkKeyboard')
 $kbdConfigPanel   = $window.FindName('KbdConfigPanel')
@@ -3453,12 +4172,15 @@ $kbdDefPopup      = $window.FindName('KbdDefPopup')
 $txtKbdDefTitle   = $window.FindName('TxtKbdDefTitle')
 $kbdDefList       = $window.FindName('KbdDefListPanel')
 $chkBrowsers      = $window.FindName('ChkBrowsers')
+$chkAppCaches     = $window.FindName('ChkAppCaches')
 $chkHistory       = $window.FindName('ChkHistory')
 $chkSysClean      = $window.FindName('ChkSysClean')
 $chkWinSxS        = $window.FindName('ChkWinSxS')
 $chkNetPrint      = $window.FindName('ChkNetPrint')
+$chkDomainSync    = $window.FindName('ChkDomainSync')
 $chkSfcDism       = $window.FindName('ChkSfcDism')
 $chkRestartExp    = $window.FindName('ChkRestartExp')
+$chkInventoryCsv  = $window.FindName('ChkInventoryCsv')
 $postActPanel     = $window.FindName('PostActPanel')
 $txtPostActLabel  = $window.FindName('TxtPostActLabel')
 $btnActNone       = $window.FindName('BtnActNone')
@@ -3489,9 +4211,10 @@ $btnClose         = $window.FindName('BtnClose')
 
 $btnVersion.Content = "v$appVersion"
 $allCheckboxes = @(
-    $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkNoOneDrive, $chkHiber,
-    $chkProfiles, $chkVisuals, $chkDefaultWall, $chkKeyboard, $chkKbdReplace, $chkBrowsers, $chkHistory,
-    $chkSysClean, $chkWinSxS, $chkNetPrint, $chkSfcDism, $chkRestartExp, $chkAutoSaveLog
+    $chkRestore, $chkWinUtil, $chkPolicies, $chkProvisioned, $chkNoOneDrive, $chkBrowserNoPass, $chkClassPower, $chkHiber,
+    $chkProfiles, $chkVisuals, $chkStaleProfiles, $chkDefaultWall, $chkKeyboard, $chkKbdReplace,
+    $chkBrowsers, $chkAppCaches, $chkHistory, $chkSysClean, $chkWinSxS, $chkNetPrint, $chkDomainSync, $chkSfcDism,
+    $chkRestartExp, $chkInventoryCsv, $chkAutoSaveLog
 )
 $allPresets     = @($btnPresetSafe, $btnPresetFull, $btnPresetClean, $btnSavePreset)
 $allPostButtons = @($btnActNone, $btnActReboot, $btnActShutdown)
@@ -3816,22 +4539,28 @@ function Sync-CheckboxesFromState {
     $chkWinUtil.IsChecked     = [bool]$sync.OptWinUtil
     $chkPolicies.IsChecked    = [bool]$sync.OptPolicies
     $chkProvisioned.IsChecked = [bool]$sync.OptProvisioned
-    $chkNoOneDrive.IsChecked  = [bool]$sync.OptRemoveOneDrive
-    $chkHiber.IsChecked       = [bool]$sync.OptHiber
-    $chkProfiles.IsChecked    = [bool]$sync.OptProfiles
-    $chkVisuals.IsChecked     = [bool]$sync.OptVisuals
+    $chkNoOneDrive.IsChecked    = [bool]$sync.OptRemoveOneDrive
+    $chkBrowserNoPass.IsChecked = [bool]$sync.OptBrowserNoPass
+    $chkClassPower.IsChecked    = [bool]$sync.OptClassPower
+    $chkHiber.IsChecked         = [bool]$sync.OptHiber
+    $chkProfiles.IsChecked      = [bool]$sync.OptProfiles
+    $chkVisuals.IsChecked       = [bool]$sync.OptVisuals
+    $chkStaleProfiles.IsChecked = [bool]$sync.OptStaleProfiles
     $chkDefaultWall.IsChecked = [bool]$sync.OptDefaultWallpaper
     $chkKeyboard.IsChecked    = [bool]$sync.OptKeyboard
     $chkKbdReplace.IsChecked  = [bool]$sync.OptKbdReplace
     Update-KbdUiSummary
-    $chkBrowsers.IsChecked    = [bool]$sync.OptBrowsers
-    $chkHistory.IsChecked     = [bool]$sync.OptHistory
-    $chkSysClean.IsChecked    = [bool]$sync.OptSysClean
-    $chkWinSxS.IsChecked      = [bool]$sync.OptWinSxS
-    $chkNetPrint.IsChecked    = [bool]$sync.OptNetPrint
-    $chkSfcDism.IsChecked     = [bool]$sync.OptSfcDism
-    $chkRestartExp.IsChecked  = [bool]$sync.OptRestartExplorer
-    $chkAutoSaveLog.IsChecked = [bool]$sync.OptAutoSaveLog
+    $chkBrowsers.IsChecked     = [bool]$sync.OptBrowsers
+    $chkAppCaches.IsChecked    = [bool]$sync.OptAppCaches
+    $chkHistory.IsChecked      = [bool]$sync.OptHistory
+    $chkSysClean.IsChecked     = [bool]$sync.OptSysClean
+    $chkWinSxS.IsChecked       = [bool]$sync.OptWinSxS
+    $chkNetPrint.IsChecked     = [bool]$sync.OptNetPrint
+    $chkDomainSync.IsChecked   = [bool]$sync.OptDomainSync
+    $chkSfcDism.IsChecked      = [bool]$sync.OptSfcDism
+    $chkRestartExp.IsChecked   = [bool]$sync.OptRestartExplorer
+    $chkInventoryCsv.IsChecked = [bool]$sync.OptInventoryCsv
+    $chkAutoSaveLog.IsChecked  = [bool]$sync.OptAutoSaveLog
     Update-PostActionVisual
     Update-LogFilterVisual
 }
@@ -3841,20 +4570,26 @@ function Read-CheckboxesToState {
     $sync.OptWinUtil         = [bool]$chkWinUtil.IsChecked
     $sync.OptPolicies        = [bool]$chkPolicies.IsChecked
     $sync.OptProvisioned     = [bool]$chkProvisioned.IsChecked
-    $sync.OptRemoveOneDrive  = [bool]$chkNoOneDrive.IsChecked
-    $sync.OptHiber           = [bool]$chkHiber.IsChecked
+    $sync.OptRemoveOneDrive   = [bool]$chkNoOneDrive.IsChecked
+    $sync.OptBrowserNoPass    = [bool]$chkBrowserNoPass.IsChecked
+    $sync.OptClassPower       = [bool]$chkClassPower.IsChecked
+    $sync.OptHiber            = [bool]$chkHiber.IsChecked
     $sync.OptProfiles         = [bool]$chkProfiles.IsChecked
     $sync.OptVisuals          = [bool]$chkVisuals.IsChecked
+    $sync.OptStaleProfiles    = [bool]$chkStaleProfiles.IsChecked
     $sync.OptDefaultWallpaper = [bool]$chkDefaultWall.IsChecked
     $sync.OptKeyboard         = [bool]$chkKeyboard.IsChecked
     $sync.OptKbdReplace       = [bool]$chkKbdReplace.IsChecked
     $sync.OptBrowsers        = [bool]$chkBrowsers.IsChecked
+    $sync.OptAppCaches       = [bool]$chkAppCaches.IsChecked
     $sync.OptHistory         = [bool]$chkHistory.IsChecked
     $sync.OptSysClean        = [bool]$chkSysClean.IsChecked
     $sync.OptWinSxS          = [bool]$chkWinSxS.IsChecked
     $sync.OptNetPrint        = [bool]$chkNetPrint.IsChecked
+    $sync.OptDomainSync      = [bool]$chkDomainSync.IsChecked
     $sync.OptSfcDism         = [bool]$chkSfcDism.IsChecked
     $sync.OptRestartExplorer = [bool]$chkRestartExp.IsChecked
+    $sync.OptInventoryCsv    = [bool]$chkInventoryCsv.IsChecked
     $sync.OptAutoSaveLog     = [bool]$chkAutoSaveLog.IsChecked
     $sync.OptShutdown        = ($sync.PostAction -eq 'shutdown')
 }
@@ -3912,11 +4647,24 @@ function Invoke-CompletionNotify([bool]$IsWarning) {
 }
 
 function Invoke-GuiAutoSaveLog {
+    $t = $L[$sync.Lang]
+
+    if ([bool]$chkInventoryCsv.IsChecked -and $sync.InvRecord) {
+        $csvOut = $null
+        if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
+            $csvOut = Write-InventoryCsvRow -TargetDir $srcPath -Rec $sync.InvRecord
+        }
+        if ($csvOut) {
+            Add-UiLogLine ([string]::Format($t.LogInvSaved, $csvOut)) $true
+        } else {
+            Add-UiLogLine $t.LogInvSkip $true
+        }
+    }
+
     if (-not [bool]$chkAutoSaveLog.IsChecked) { return }
     $runLines = $sync.RunLog.ToArray()
     if (-not $runLines -or $runLines.Length -eq 0) { $runLines = $sync.LogAll.ToArray() }
     if (-not $runLines -or $runLines.Length -eq 0) { return }
-    $t = $L[$sync.Lang]
     if ($srcPath -and (Test-Path -LiteralPath $srcPath)) {
         try {
             $logsDir  = Join-Path $srcPath 'Logs'
@@ -4033,10 +4781,13 @@ function Apply-Language($lang) {
     $chkWinUtil.Content     = $t.ChkWinUtil
     $chkPolicies.Content    = $t.ChkPolicies
     $chkProvisioned.Content = $t.ChkProvisioned
-    $chkNoOneDrive.Content  = $t.ChkNoOneDrive
-    $chkHiber.Content       = $t.ChkHiber
-    $chkProfiles.Content    = $t.ChkProfiles
-    $chkVisuals.Content     = $t.ChkVisuals
+    $chkNoOneDrive.Content    = $t.ChkNoOneDrive
+    $chkBrowserNoPass.Content = $t.ChkBrowserNoPass
+    $chkClassPower.Content    = $t.ChkClassPower
+    $chkHiber.Content         = $t.ChkHiber
+    $chkProfiles.Content      = $t.ChkProfiles
+    $chkVisuals.Content       = $t.ChkVisuals
+    $chkStaleProfiles.Content = $t.ChkStaleProfiles
     $chkDefaultWall.Content   = $t.ChkDefaultWall
     $chkKeyboard.Content      = $t.ChkKeyboard
     $chkKbdReplace.Content    = $t.ChkKbdReplace
@@ -4045,10 +4796,12 @@ function Apply-Language($lang) {
     $btnKbdMultiDone.Content  = $t.KbdPopupDone
     Update-KbdUiSummary
     $chkBrowsers.Content    = $t.ChkBrowsers
+    $chkAppCaches.Content   = $t.ChkAppCaches
     $chkHistory.Content     = $t.ChkHistory
     $chkSysClean.Content    = $t.ChkSysClean
     $chkWinSxS.Content      = $t.ChkWinSxS
     $chkNetPrint.Content    = $t.ChkNetPrint
+    $chkDomainSync.Content  = $t.ChkDomainSync
     $chkSfcDism.Content     = $t.ChkSfcDism
     $chkRestartExp.Content  = $t.ChkRestartExp
 
@@ -4056,18 +4809,23 @@ function Apply-Language($lang) {
     $chkWinUtil.ToolTip     = $t.TipWinUtil
     $chkPolicies.ToolTip    = $t.TipPolicies
     $chkProvisioned.ToolTip = $t.TipProvisioned
-    $chkNoOneDrive.ToolTip  = $t.TipNoOneDrive
-    $chkHiber.ToolTip       = $t.TipHiber
-    $chkProfiles.ToolTip    = $t.TipProfiles
-    $chkVisuals.ToolTip     = $t.TipVisuals
+    $chkNoOneDrive.ToolTip    = $t.TipNoOneDrive
+    $chkBrowserNoPass.ToolTip = $t.TipBrowserNoPass
+    $chkClassPower.ToolTip    = $t.TipClassPower
+    $chkHiber.ToolTip         = $t.TipHiber
+    $chkProfiles.ToolTip      = $t.TipProfiles
+    $chkVisuals.ToolTip       = $t.TipVisuals
+    $chkStaleProfiles.ToolTip = $t.TipStaleProfiles
     $chkDefaultWall.ToolTip = $t.TipDefaultWall
     $chkKeyboard.ToolTip    = $t.TipKeyboard
     $chkKbdReplace.ToolTip  = $t.TipKbdReplace
     $chkBrowsers.ToolTip    = $t.TipBrowsers
+    $chkAppCaches.ToolTip   = $t.TipAppCaches
     $chkHistory.ToolTip     = $t.TipHistory
     $chkSysClean.ToolTip    = $t.TipSysClean
     $chkWinSxS.ToolTip      = $t.TipWinSxS
     $chkNetPrint.ToolTip    = $t.TipNetPrint
+    $chkDomainSync.ToolTip  = $t.TipDomainSync
     $chkSfcDism.ToolTip     = $t.TipSfcDism
     $chkRestartExp.ToolTip  = $t.TipRestartExp
 
@@ -4076,8 +4834,10 @@ function Apply-Language($lang) {
     $btnActNone.Content     = $t.PostActNone
     $btnActReboot.Content   = $t.PostActReboot
     $btnActShutdown.Content = $t.PostActShutdown
-    $chkAutoSaveLog.Content = $t.ChkAutoSaveLog
-    $chkAutoSaveLog.ToolTip = $t.TipAutoSaveLog
+    $chkInventoryCsv.Content = $t.ChkInventoryCsv
+    $chkInventoryCsv.ToolTip = $t.TipInventoryCsv
+    $chkAutoSaveLog.Content  = $t.ChkAutoSaveLog
+    $chkAutoSaveLog.ToolTip  = $t.TipAutoSaveLog
 
     $txtLogFilterLbl.Text   = $t.LogFilterLabel
     $btnLogAll.Content      = $t.LogFilterAll
@@ -4143,10 +4903,11 @@ function Start-BackgroundJob([bool]$AuditOnly) {
     if (-not $AuditOnly) {
         Read-CheckboxesToState
         $anyTask = ($sync.OptRestore -or $sync.OptWinUtil -or $sync.OptPolicies -or $sync.OptProvisioned -or
-                    $sync.OptRemoveOneDrive -or $sync.OptHiber -or $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptDefaultWallpaper -or
-                    $sync.OptKeyboard -or $sync.OptBrowsers -or
+                    $sync.OptRemoveOneDrive -or $sync.OptBrowserNoPass -or $sync.OptClassPower -or $sync.OptHiber -or
+                    $sync.OptProfiles -or $sync.OptVisuals -or $sync.OptStaleProfiles -or $sync.OptDefaultWallpaper -or
+                    $sync.OptKeyboard -or $sync.OptBrowsers -or $sync.OptAppCaches -or
                     $sync.OptHistory -or $sync.OptSysClean -or $sync.OptWinSxS -or $sync.OptNetPrint -or
-                    $sync.OptSfcDism -or $sync.OptRestartExplorer -or ($sync.PostAction -ne 'none'))
+                    $sync.OptDomainSync -or $sync.OptSfcDism -or $sync.OptRestartExplorer -or ($sync.PostAction -ne 'none'))
         if (-not $anyTask) {
             $sync.StatusKey  = 'StNoOpt'
             $sync.StatusArgs = @()
@@ -4164,6 +4925,9 @@ function Start-BackgroundJob([bool]$AuditOnly) {
     }
 
     $sync.RunLog          = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $sync.RunWarnCount    = 0
+    $sync.RunErrCount     = 0
+    $sync.InvRecord       = $null
     $script:warnCount     = 0
     $script:errCount      = 0
     Update-LogCounters
@@ -4338,21 +5102,27 @@ $btnSavePreset.Add_Click({
         OptPolicies        = $sync.OptPolicies
         OptProvisioned     = $sync.OptProvisioned
         OptRemoveOneDrive  = $sync.OptRemoveOneDrive
+        OptBrowserNoPass   = $sync.OptBrowserNoPass
+        OptClassPower      = $sync.OptClassPower
         OptHiber           = $sync.OptHiber
         OptProfiles         = $sync.OptProfiles
         OptVisuals          = $sync.OptVisuals
+        OptStaleProfiles    = $sync.OptStaleProfiles
         OptDefaultWallpaper = $sync.OptDefaultWallpaper
         OptKeyboard         = $sync.OptKeyboard
         KbdLayouts          = @($sync.KbdLayouts)
         KbdDefault          = $sync.KbdDefault
         OptKbdReplace       = $sync.OptKbdReplace
         OptBrowsers        = $sync.OptBrowsers
+        OptAppCaches       = $sync.OptAppCaches
         OptHistory         = $sync.OptHistory
         OptSysClean        = $sync.OptSysClean
         OptWinSxS          = $sync.OptWinSxS
         OptNetPrint        = $sync.OptNetPrint
+        OptDomainSync      = $sync.OptDomainSync
         OptSfcDism         = $sync.OptSfcDism
         OptRestartExplorer = $sync.OptRestartExplorer
+        OptInventoryCsv    = $sync.OptInventoryCsv
         OptAutoSaveLog     = $sync.OptAutoSaveLog
         PostAction         = $sync.PostAction
         OptShutdown        = ($sync.PostAction -eq 'shutdown')
@@ -4562,7 +5332,34 @@ function Show-UpdatePrompt($updInfo) {
             </Border>
 
             <TextBlock x:Name="UpdBody" Text="..." FontSize="13" Foreground="#E5E7EB" TextWrapping="Wrap" Margin="0,0,0,6"/>
-            <TextBlock x:Name="UpdNote" Text="..." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,16"/>
+            <TextBlock x:Name="UpdNote" Text="..." FontSize="11.5" Foreground="#9CA3AF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+            <CheckBox x:Name="ChkUpdConfig" Content="..." Foreground="#CBD5E1" FontSize="11.5" Margin="0,0,0,16" Cursor="Hand">
+                <CheckBox.Template>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="box" Width="15" Height="15" CornerRadius="3.5"
+                                    Background="#111318" BorderBrush="#4B5563" BorderThickness="1.5"
+                                    Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Path x:Name="checkMark" Data="M 2,6.5 L 5,9.5 L 10.5,3"
+                                      Stroke="#FFFFFF" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="#2563EB"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#3B82F6"/>
+                                <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="box" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </CheckBox.Template>
+            </CheckBox>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="BtnUpdNo" Content="No" IsCancel="True" Margin="0,0,8,0"
@@ -4609,6 +5406,10 @@ function Show-UpdatePrompt($updInfo) {
     $dlg.FindName('UpdBody').Text     = $t.UpdBody
     $dlg.FindName('UpdNote').Text     = $t.UpdNote
 
+    $chkUpdCfg = $dlg.FindName('ChkUpdConfig')
+    $chkUpdCfg.Content   = $t.UpdChkConfig
+    $chkUpdCfg.IsChecked = $false
+
     $btnYes = $dlg.FindName('BtnUpdYes')
     $btnNo  = $dlg.FindName('BtnUpdNo')
     $btnYes.Content = $t.UpdBtnYes
@@ -4617,7 +5418,8 @@ function Show-UpdatePrompt($updInfo) {
     $btnYes.Add_Click({ $dlg.DialogResult = $true;  $dlg.Close() })
     $btnNo.Add_Click({  $dlg.DialogResult = $false; $dlg.Close() })
 
-    return ($dlg.ShowDialog() -eq $true)
+    $ok = ($dlg.ShowDialog() -eq $true)
+    return @{ Confirmed = $ok; UpdateConfig = [bool]$chkUpdCfg.IsChecked }
 }
 
 $updDlTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -4646,6 +5448,9 @@ $updDlTimer.Add_Tick({
             $sync.StatusArgs    = @($script:availableUpdate.Tag)
             Update-DynamicLabels
             Add-UiLogLine ([string]::Format($t.LogUpdOk, $res.Path)) $true
+            if ($res.ConfigUpdated) {
+                Add-UiLogLine ([string]::Format($t.LogUpdCfgOk, $script:availableUpdate.Tag)) $true
+            }
 
             $script:skipSelfCleanup = $true
             $escTarget = $res.Path.Replace("'", "''")
@@ -4677,7 +5482,7 @@ $updDlTimer.Add_Tick({
     }
 })
 
-function Start-AutoUpdate {
+function Start-AutoUpdate([bool]$UpdateConfig = $false) {
     if ($script:isUpdatingNow -or $sync.IsRunning -or (-not $script:availableUpdate) -or (-not $script:availableUpdate.Available)) { return }
     $script:isUpdatingNow = $true
     $t = $L[$sync.Lang]
@@ -4693,7 +5498,7 @@ function Start-AutoUpdate {
     Add-UiLogLine ([string]::Format($t.LogUpdStart, $script:availableUpdate.Tag)) $true
 
     $script:updDlPs = [powershell]::Create()
-    $null = $script:updDlPs.AddScript($updateDownloadScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($script:availableUpdate.Tag).AddArgument($script:availableUpdate.VersionStr).AddArgument($appVersion).AddArgument($srcFullPath)
+    $null = $script:updDlPs.AddScript($updateDownloadScript).AddArgument($repoOwner).AddArgument($repoName).AddArgument($script:availableUpdate.Tag).AddArgument($script:availableUpdate.VersionStr).AddArgument($appVersion).AddArgument($srcFullPath).AddArgument($UpdateConfig)
     $script:updDlHandle = $script:updDlPs.BeginInvoke()
     $updDlTimer.Start()
 }
@@ -4714,8 +5519,9 @@ function Start-UpdateCheck([bool]$IsManual) {
 
 $btnUpdateBadge.Add_Click({
     if ($script:availableUpdate -and $script:availableUpdate.Available -and (-not $sync.IsRunning) -and (-not $script:isUpdatingNow)) {
-        if (Show-UpdatePrompt $script:availableUpdate) {
-            Start-AutoUpdate
+        $uAns = Show-UpdatePrompt $script:availableUpdate
+        if ($uAns -and $uAns.Confirmed) {
+            Start-AutoUpdate ([bool]$uAns.UpdateConfig)
         }
     }
 })
@@ -4749,8 +5555,9 @@ $updCheckTimer.Add_Tick({
             $btnUpdateBadge.Visibility = 'Visible'
 
             if ((-not $sync.IsRunning) -and (-not $script:isUpdatingNow)) {
-                if (Show-UpdatePrompt $res) {
-                    Start-AutoUpdate
+                $uAns = Show-UpdatePrompt $res
+                if ($uAns -and $uAns.Confirmed) {
+                    Start-AutoUpdate ([bool]$uAns.UpdateConfig)
                 }
             }
         } elseif ($wasManual -and (-not $sync.IsRunning)) {
