@@ -1605,7 +1605,7 @@ $workerScript = {
         $res    = [System.Collections.Generic.List[object]]::new()
         $plPath = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
         $plKey  = Open-DotNetRegKey -RegPath $plPath -Writable $false -Create $false
-        if (-not $plKey) { return ,$res.ToArray() }
+        if (-not $plKey) { return $res.ToArray() }
         try {
             foreach ($sid in $plKey.GetSubKeyNames()) {
                 if ($sid -notmatch '^S-1-5-21-') { continue }
@@ -1658,7 +1658,7 @@ $workerScript = {
             $plKey.Close()
             $plKey.Dispose()
         }
-        return ,$res.ToArray()
+        return $res.ToArray()
     }
 
     function Get-TargetUserProfiles {
@@ -2222,7 +2222,10 @@ $workerScript = {
             $staleGB = [math]::Round(($staleBytes / 1GB), 2)
             Write-Log ([string]::Format((Get-Tr 'LogAuditStale'), $staleList.Count, $staleGB))
             if ($staleList.Count -gt 0) {
-                $stNames = ($staleList | ForEach-Object { "$($_.Name) ($($_.LastUsed.ToString('yyyy-MM-dd')))" }) -join ', '
+                $stNames = ($staleList | ForEach-Object {
+                    $dtStr = if ($_.LastUsed) { $_.LastUsed.ToString('yyyy-MM-dd') } else { '?' }
+                    "$($_.Name) ($dtStr)"
+                }) -join ', '
                 Write-Log "  -> $stNames"
             }
 
@@ -2595,7 +2598,8 @@ $workerScript = {
                             $wmiP.Delete()
                             $staleDeleted++
                             $staleFreedB += $szB
-                            Write-Log ([string]::Format((Get-Tr 'LogStaleDel'), $sc.Name, $sc.LastUsed.ToString('yyyy-MM-dd'), [math]::Round(($szB / 1MB), 1)))
+                            $scDt = if ($sc.LastUsed) { $sc.LastUsed.ToString('yyyy-MM-dd') } else { '?' }
+                            Write-Log ([string]::Format((Get-Tr 'LogStaleDel'), $sc.Name, $scDt, [math]::Round(($szB / 1MB), 1)))
                         }
                     } catch {
                         Write-Log ([string]::Format((Get-Tr 'LogStaleSkip'), $sc.Name, $_.Exception.Message))
